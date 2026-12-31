@@ -1,0 +1,94 @@
+name: windows
+
+# Builds the Windows release (the app, the LGPL FFmpeg it links, zig for the game-code build on the
+# player's PC) and publishes it as kirby-rtdl-pc-setup-<version>.zip on the latest release.
+# No game code and no game files inside: the player's own dump is built on their PC on first launch.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'scripts/ci/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kirby-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 355
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: LF line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      # MSYS2 on C: (NTFS): the runner's ReFS D: breaks clang's .c as C++ hard link trick
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          location: C:\ci-msys2
+          update: true
+          install: make git python curl tar xz unzip zip
+          pacboy: clang:p lld:p binutils:p python:p sdl3:p ffmpeg:p curl:p vulkan-devel:p shaderc:p spirv-tools:p
+            pkgconf:p vulkan-memory-allocator:p nasm:p
+
+      - name: App builds
+        run: make -j"$(nproc)" build/lasrecomp.exe
+
+      - name: LGPL FFmpeg (make deps-windows)
+        timeout-minutes: 120
+        env:
+          CI: true
+        run: make deps-windows
+
+      - name: zig (the compiler the start screen builds the game code with)
+        run: tools/fetch_zig.sh
+
+      - name: Package (make dist)
+        timeout-minutes: 60
+        env:
+          CI: true
+        run: make dist
+
+      - name: Publish to the latest release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (Select-String -Path runtime/ui/launcher.mm -Pattern '#define LARECOMP_VERSION "([^"]+)"').Matches[0].Groups[1].Value
+          $src = "build/dist/LAS Recomp-$v-windows-x64.zip"
+          if (-not (Test-Path $src)) { throw "no zip at $src" }
+          $name = "kirby-rtdl-pc-setup-$v.zip"
+          Copy-Item $src $name
+          $h = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          $size = (Get-Item $name).Length
+          "ZIP $name $size bytes sha256 $h" | Tee-Object -FilePath zip-info.txt
+          gh release view latest --repo "$env:GITHUB_REPOSITORY" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create latest --repo "$env:GITHUB_REPOSITORY" --prerelease `
+              --title "Kirby's Return to Dream Land Deluxe PC - latest" `
+              --notes "Setup zip: unzip, run lasrecomp.exe, pick your own extracted game files (exefs + romfs). No game data inside."
+          }
+          gh release upload latest $name zip-info.txt --repo "$env:GITHUB_REPOSITORY" --clobber
+          if ($LASTEXITCODE -ne 0) { throw "upload failed" }
+          Write-Host "published $name ($size bytes, sha256 $h)"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kirby-rtdl-pc-windows
+          path: |
+            kirby-rtdl-pc-setup-*.zip
+            zip-info.txt
+          if-no-files-found: warn
