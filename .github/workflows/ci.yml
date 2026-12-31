@@ -125,6 +125,21 @@ jobs:
           echo "--- log tail"; tail -60 build/out/boot.log || true
           echo "--- log lines"; wc -l build/out/boot.log || true
 
+      - name: Missing function diagnostic
+        if: always()
+        run: |
+          {
+            echo "-- references to f_70007e1dd0 in the generated C"
+            grep -rn 'f_70007e1dd0' generated/ 2>/dev/null | head -8 || echo "(none)"
+            echo "-- its definition"
+            grep -rn 'void f_70007e1dd0(Cpu' generated/ 2>/dev/null | head -8 || echo "(none)"
+            echo "-- in the library"
+            nm build/lasgame.so 2>/dev/null | grep 70007e1dd0 | head -5 || echo "(nm unavailable)"
+            echo "-- how many functions main, sdk, subsdk0"
+            grep -c '' generated/main/main_table.c 2>/dev/null || true
+            grep -a "boundaries" build/gen.log 2>/dev/null | head -5 || true
+          } | tee build/diag.txt
+
       - name: Report
         if: always()
         run: |
@@ -132,6 +147,7 @@ jobs:
           cp -f build/out/*.png build/playtest/ 2>/dev/null || true
           cp -f build/out/boot.log build/playtest/run.log 2>/dev/null || true
           cp -f build/census.md build/playtest/census.md 2>/dev/null || true
+          cp -f build/diag.txt build/playtest/diag.txt 2>/dev/null || true
           {
             echo "Kirby's Return to Dream Land Deluxe play test"
             echo "commit: $GITHUB_SHA"
@@ -142,6 +158,8 @@ jobs:
             grep -aE '\[game\] version|\[gamelib\]|^loaded |^relocated|FATAL|\*\*\* |\[hle\] UNIMPLEMENTED|\[ipc\]' build/out/boot.log 2>/dev/null | head -60 || true
             echo "-- last lines"
             tail -30 build/out/boot.log 2>/dev/null || true
+            echo "-- diag"
+            cat build/diag.txt 2>/dev/null || true
           } > build/playtest/report.txt
           cat build/playtest/report.txt || true
 
