@@ -77,24 +77,28 @@ else
     rm -f "$pk"
   done
 
-  # merge (base first, updates over it)
+  # merge (base first, updates over it) -- in place: the runner's disk only ever holds one copy
+  mapfile -t dirs < <(find "$WORK/out" -mindepth 1 -maxdepth 1 -type d | sort)
   src="$WORK/merged"
-  mkdir -p "$src"
-  while IFS= read -r d; do
+  rm -rf "$src"
+  [ "${#dirs[@]}" -gt 0 ] && mv "${dirs[0]}" "$src"
+  for d in "${dirs[@]:1}"; do
     for sub in exefs romfs; do
       [ -d "$d/$sub" ] || continue
       mkdir -p "$src/$sub"
       cp -a "$d/$sub/." "$src/$sub/" || true
     done
-  done < <(find "$WORK/out" -mindepth 1 -maxdepth 1 -type d | sort)
+    rm -rf "$d"
+  done
 fi
 
 [ -d "$src/exefs" ] && [ -d "$src/romfs" ] || { echo "no exefs/romfs came out of the dump"; find "$WORK" -maxdepth 4 | head -50; exit 1; }
 
 # case fixes: the port reads lowercase exefs / romfs
-for a in exefs ExeFS; do [ -d "$src/$a" ] && ln -sfn "$a" "$src/exefs" 2>/dev/null || true; done
-for a in romfs RomFS; do [ -d "$src/$a" ] && ln -sfn "$a" "$src/romfs" 2>/dev/null || true; done
+for a in exefs ExeFS; do [ -d "$src/$a" ] && [ "$a" != exefs ] && ln -sfn "$a" "$src/exefs"; done
+for a in romfs RomFS; do [ -d "$src/$a" ] && [ "$a" != romfs ] && ln -sfn "$a" "$src/romfs"; done
 
-cp -a "$src/exefs" "$OUT/exefs"
-cp -a "$src/romfs" "$OUT/romfs"
+rm -rf "$OUT/exefs" "$OUT/romfs"
+mv "$src/exefs" "$OUT/exefs"
+mv "$src/romfs" "$OUT/romfs"
 echo "== dump ready in $OUT"

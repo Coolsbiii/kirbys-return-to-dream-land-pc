@@ -40,7 +40,7 @@ def collect(src):
     return files, romfs
 
 
-def pack_parts(src, outdir, part_mb):
+def pack_parts(src, outdir, part_mb, move=False):
     files, romfs = collect(src)
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -66,6 +66,8 @@ def pack_parts(src, outdir, part_mb):
             zf.close()
             new_part()
         zf.write(p, arc)
+        if move:
+            p.unlink()  # (the runner's disk is the limit: the dump only has to exist once)
         cur_size += sz
         parts[-1]['files'] += 1
         parts[-1]['bytes'] += sz
@@ -132,13 +134,14 @@ def main():
     pp.add_argument('src', type=Path)
     pp.add_argument('outdir', type=Path)
     pp.add_argument('--part-mb', type=int, default=1800)
+    pp.add_argument('--move', action='store_true', help='delete each file once it is in a part (frees disk on the runner)')
     u = sub.add_parser('unpack')
     u.add_argument('--src', type=Path, nargs='+', required=True)
     u.add_argument('--dst', type=Path, required=True)
     u.add_argument('--remove', action='store_true', help='delete each source zip once it is unpacked')
     args = ap.parse_args()
     if args.cmd == 'pack-parts':
-        pack_parts(args.src, args.outdir, args.part_mb)
+        pack_parts(args.src, args.outdir, args.part_mb, args.move)
     else:
         unpack(args.src, args.dst, args.remove)
 
