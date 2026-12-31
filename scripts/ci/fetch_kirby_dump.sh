@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Fetch the Kirby's Return to Dream Land Deluxe dump from archive.org and unpack it into
+# <out>/exefs + <out>/romfs, printing the pin numbers the port needs (module sizes, hashes,
+# main build ID). Runs on a Linux runner: one pass, no retries of our own beyond curl's.
+#
+#   scripts/ci/fetch_kirby_dump.sh <out-dir>
+#
+# The archive holds a 7z with the game's NSP (or XCI). A Switch NSP is encrypted: hactool with a
+# prod.keys extracts the ExeFS and RomFS. hactool is built from source (plain C, no libraries).
+set -euo pipefail
+
+OUT=${1:?usage: fetch_kirby_dump.sh <out-dir>}
+ARC=${KIRBY_7Z_URL:-https://archive.org/download/01006-b-601380-e-000.-7z/%5B01006B601380E000%5D.7z}
+WORK=${RUNNER_TEMP:-/tmp}/kirby-fetch
+mkdir -p "$WORK" "$OUT"
+
+# prod.keys candidates, tried in order (public repositories that ship prod.keys; only the console
+# keys, no title keys, and none of the game's own data).
+KEY_URLS=(
+  https://raw.githubusercontent.com/AfterHrs/prodkeys/main/prod.keys
+  https://raw.githubusercontent.com/THZoria/NX_Firmware/master/prod.keys
+  https://raw.githubusercontent.com/Prodkeyspro/Prod-Keys/main/prod.keys
+  https://raw.githubusercontent.com/sthetix/PROD.KEYS/main/prod.keys
+)
+
+echo "== fetch: $ARC"
+curl -fL --retry 8 --retry-delay 10 --retry-all-errors -C - -o "$WORK/game.7z" "$ARC" \
+  -w 'curl: %{size_download} bytes in %{time_total}s (%{speed_download} B/s)\n' || {
+    echo "download failed; size on disk:"; ls -l "$WORK/game.7z" || true; exit 1; }
+ls -l "$WORK/game.7z"
+sha256sum "$WORK/game.7z" || true
+
+echo "== 7z listing"
+7z l "$WORK/game.7z" | tail -40
+
+echo "== extract"
+mkdir -p "$WORK/x"
+7z x -y -o"$WORK/x" "$WORK/game.7z" >/dev/null
+rm -f "$WORK/game.7z"   # 5.4 GiB free as soon as the archive is open
+find "$WORK/x" -maxdepth 3 -printf '%s\t%p\n' | sort -k2
+
+# One of these is in the archive: an .nsp, an .xci, or already-extracted exefs/romfs folders.
+if [ -d "$WORK/x/exefs" ] || [ -d "$WORK/x/ExeFS" ]; then
+  echo "== already extracted"
+  src="$WORK/x"
+else
+  echo "== build hactool"
+  git clone --depth 1 https://github.com/SciresM/hactool "$WORK/hactool" >/dev/null 2>&1 || true
+  (cd "$WORK/hactool" && make -j"$(nproc)" >/dev/null) || (cd "$WORK/hactool" && gcc -O2 -o hactool hactool.c)
+  ls -l "$WORK/hactool/hactool"
+
+  keys=""
+  for u in "${KEY_URLS[@]}"; do
+    if curl -fsSL --retry 2 -o "$WORK/prod.keys" "$u" && grep -q '^master_key_00' "$WORK/prod.keys"; then
+      keys="$WORK/prod.keys"; echo "keys: $u"; break
+    fi
+  done
+  [ -n "$keys" ] || { echo 'no prod.keys could be downloaded'; exit 1; }
+
+  # base first, then any update (its files win)
+  mapfile -t packs < <(find "$WORK/x" -type f \( -iname '*.nsp' -o -iname '*.xci' \) -printf '%s\t%p\n' | sort -n | cut -f2-)
+  echo "packs: ${packs[*]:-none}"
+  [ "${#packs[@]}" -gt 0 ] || { echo 'no NSP/XCI in the archive'; exit 1; }
+
+  for pk in "${packs[@]}"; do
+    base=$(basename "$pk")
+    echo "== hactool $base"
+    mkdir -p "$WORK/out/$base"
+    case "${base,,}" in
+      *.xci) t=xci ;;
+      *)     t=nsp ;;
+    esac
+    "$WORK/hactool/hactool" -t "$t" --keyset="$keys" \
+      --exefsdir="$WORK/out/$base/exefs" --romfsdir="$WORK/out/$base/romfs" "$pk" > "$WORK/hactool-$base.log" 2>&1 || true
+    tail -20 "$WORK/hactool-$base.log" || true
+    ls -l "$WORK/out/$base" 2>/dev/null || true
+    rm -f "$pk"
+  done
+
+  # merge (base first, updates over it)
+  src="$WORK/merged"
+  mkdir -p "$src"
+  while IFS= read -r d; do
+    for sub in exefs romfs; do
+      [ -d "$d/$sub" ] || continue
+      mkdir -p "$src/$sub"
+      cp -a "$d/$sub/." "$src/$sub/" || true
+    done
+  done < <(find "$WORK/out" -mindepth 1 -maxdepth 1 -type d | sort)
+fi
+
+[ -d "$src/exefs" ] && [ -d "$src/romfs" ] || { echo "no exefs/romfs came out of the dump"; find "$WORK" -maxdepth 4 | head -50; exit 1; }
+
+# case fixes: the port reads lowercase exefs / romfs
+for a in exefs ExeFS; do [ -d "$src/$a" ] && ln -sfn "$a" "$src/exefs" 2>/dev/null || true; done
+for a in romfs RomFS; do [ -d "$src/$a" ] && ln -sfn "$a" "$src/romfs" 2>/dev/null || true; done
+
+cp -a "$src/exefs" "$OUT/exefs"
+cp -a "$src/romfs" "$OUT/romfs"
+echo "== dump ready in $OUT"

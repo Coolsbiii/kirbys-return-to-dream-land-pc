@@ -1,0 +1,85 @@
+name: Kirby dump cache
+
+# Fetches the Kirby's Return to Dream Land Deluxe dump from archive.org once, unpacks its
+# ExeFS + RomFS, prints the pin numbers (scripts/ci/census.py) and publishes the tree as stored
+# zip parts (under GitHub's 2 GiB asset cap) on the kirby-dump release, so the play-test
+# workflow restores it from GitHub instead of spending hours on archive.org every push.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/dump.yml'
+      - 'scripts/ci/fetch_kirby_dump.sh'
+      - 'scripts/ci/zip_dump.py'
+      - 'scripts/ci/census.py'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kirby-dump
+  cancel-in-progress: false
+
+jobs:
+  dump:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Disk before
+        run: df -h /
+
+      - name: Already cached?
+        id: probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=0
+          if gh release view kirby-dump --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            n=$(gh release view kirby-dump --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -c '^dump-part-.*\.zip$' || true)
+          fi
+          echo "parts=$n" >> "$GITHUB_OUTPUT"
+          echo "kirby-dump release has $n parts"
+
+      - name: Packages (7z, hactool toolchain, gh)
+        if: steps.probe.outputs.parts == '0'
+        run: |
+          sudo apt-get update -o Acquire::Languages=none -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends p7zip-full 7zip build-essential git curl ca-certificates
+
+      - name: Fetch and unpack the dump
+        if: steps.probe.outputs.parts == '0'
+        timeout-minutes: 300
+        run: bash scripts/ci/fetch_kirby_dump.sh "$RUNNER_TEMP/dump"
+
+      - name: Census (pin numbers)
+        if: steps.probe.outputs.parts == '0'
+        run: |
+          python3 scripts/ci/census.py "$RUNNER_TEMP/dump" --json tools/data/kirby-pins.json | tee "$RUNNER_TEMP/census.md"
+
+      - name: Pack into stored zip parts
+        if: steps.probe.outputs.parts == '0'
+        timeout-minutes: 60
+        run: python3 scripts/ci/zip_dump.py pack-parts "$RUNNER_TEMP/dump" "$RUNNER_TEMP/parts" --part-mb 1800
+
+      - name: Publish the parts to the kirby-dump release
+        if: steps.probe.outputs.parts == '0'
+        timeout-minutes: 120
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view kirby-dump --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create kirby-dump --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Kirby dump cache (01006B601380E000)" \
+              --notes "Extracted ExeFS and RomFS of Kirby's Return to Dream Land Deluxe in stored zip parts, for the CI play test. Game content: for personal use only."
+          gh release upload kirby-dump "$RUNNER_TEMP/census.md" --repo "$GITHUB_REPOSITORY" --clobber
+          for f in "$RUNNER_TEMP"/parts/dump-part-*.zip "$RUNNER_TEMP"/parts/dump-parts.json; do
+            echo "uploading $(basename "$f") ($(du -h "$f" | cut -f1))"
+            gh release upload kirby-dump "$f" --repo "$GITHUB_REPOSITORY" --clobber
+          done
+          echo 'kirby-dump release is ready'
+
+      - name: Census summary
+        run: cat "$RUNNER_TEMP/census.md" || true
