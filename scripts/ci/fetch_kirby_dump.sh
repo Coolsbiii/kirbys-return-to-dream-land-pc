@@ -99,10 +99,20 @@ else
   prog=$(find "$WORK/out" -type f -name '*.nca' -printf '%s\t%p\n' | sort -n | tail -1 | cut -f2-)
   [ -n "$prog" ] || { echo 'no NCA came out of the container'; exit 1; }
   echo "== program NCA: $prog ($(stat -c%s "$prog") bytes)"
+  # The NCA's sections are encrypted with the title key, which is in the ticket (the .tik in the container),
+  # itself encrypted with titlekek_<keygen>: hactool takes that encrypted title key with --titlekey.
+  tk=""
+  tik=$(find "$WORK/out" -type f -name '*.tik' -size -4k | head -1)
+  if [ -n "$tik" ]; then
+    tk=$(python3 -c 'import sys; d=open(sys.argv[1],"rb").read(); print(d[0x180:0x190].hex())' "$tik")
+    echo "ticket: $(basename "$tik") titlekey $tk"
+  else
+    echo "no .tik in the container"
+  fi
   dest="$WORK/out/program"
   mkdir -p "$dest"
   set +e
-  "$WORK/hactool/hactool" -t nca -x --suppresskeys --keyset="$keys" \
+  "$WORK/hactool/hactool" -t nca -x --suppresskeys --keyset="$keys" ${tk:+--titlekey="$tk"} \
     --exefsdir="$dest/exefs" --romfsdir="$dest/romfs" --section0dir="$dest/s0" --section1dir="$dest/s1" \
     "$prog" > "$WORK/hactool-program.log" 2>&1
   rc=$?
