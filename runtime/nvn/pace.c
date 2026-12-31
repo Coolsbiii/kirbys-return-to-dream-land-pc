@@ -333,8 +333,10 @@ static void kirby_fps(void) {
     if (!game_is_kirby()) return;
     static const uint32_t orig[4] = {1, 2, 3, 4}, fast[4] = {1, 1, 1, 1};
     uint32_t *t = (uint32_t *)(uintptr_t)kirby_addrs()->frame_table;
-    const uint32_t *want = g_settings.fps_target == FPS_TARGET_30 ? orig : fast;  // (the setting itself: not Dynamic resolution's)
-    if (memcmp(t, want, sizeof orig)) memcpy(t, want, sizeof orig);
+    if (t) {  // (a title with no frame-step table found yet: nothing to hold at 60)
+        const uint32_t *want = g_settings.fps_target == FPS_TARGET_30 ? orig : fast;  // (the setting itself: not Dynamic resolution's)
+        if (memcmp(t, want, sizeof orig)) memcpy(t, want, sizeof orig);
+    }
     extern void kirby_wide_frame(void);  // (runtime/hle/widescreen.c: the camera's aspect)
     kirby_wide_frame();
 #endif

@@ -2451,7 +2451,7 @@ extern "C" int launcher_prepare_cli(const char *root, const char *src) {
 static std::string g_kirby_pick;  // a folder picked in the dialog, applied on the main thread
 static bool kirby_files(const std::string &root) {
     const GameVersion *v = game_version_of(root.c_str());
-    return v && !strncmp(v->key, "kirby", 5);
+    return v && game_key_is_kirby(v->key);
 }
 static const char *const KIRBY_NOT_BUILT = "The game code isn't built for these files.";
 // The game code, built on the player's machine from their own files (runtime/gamebuild.c: the generator in the app and
@@ -2461,12 +2461,12 @@ static const char *const KIRBY_NOT_BUILT = "The game code isn't built for these 
 static std::string kirby_why(const std::string &root) {
     char hex[41];
     GameMainKind k = game_main_build_id((root + "/exefs/main").c_str(), hex);
-    if (k == GAME_MAIN_MISSING) return "No Kirby Star Allies game files here: this folder needs exefs (with main) and romfs.";
+    if (k == GAME_MAIN_MISSING) return "No Kirby's Return to Dream Land Deluxe game files here: this folder needs exefs (with main) and romfs.";
     if (k == GAME_MAIN_NOT_NSO) return "exefs/main isn't the game's program: dump the game files again.";
     static std::string logged;  // (the start screen asks every frame)
     if (logged != hex) logged = hex, fprintf(stderr, "[launcher] game files: unsupported build ID %s\n", hex);
     return "This copy is another version of the game (build ID " + std::string(hex, 16) +
-           "). Dreamstar Recomp needs Kirby Star Allies 1.0.0 (the base game alone) or 4.0.0 (with the 4.0.0 update merged in).";
+           "). Kirby's Return to Dream Land Deluxe needs 1.0.0 (the base game alone) or the update merged in.";
 }
 static std::atomic<int> g_kirby_build{0};  // 0 idle, 1 building, 2 done, 3 failed
 static void *kirby_build_thread(void *) {

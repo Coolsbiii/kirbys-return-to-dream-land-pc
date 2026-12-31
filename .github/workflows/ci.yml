@@ -38,7 +38,7 @@ jobs:
       - name: Packages
         run: |
           sudo apt-get install -y --no-install-recommends clang lld make pkg-config cmake ninja-build \
-            libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libvulkan-dev libshaderc-dev \
+            libavformat-dev libavcodec-dev libavutil-dev libavfilter-dev libswscale-dev libvulkan-dev libshaderc-dev \
             libvulkan-memory-allocator-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
             libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev libdrm-dev libgbm-dev \

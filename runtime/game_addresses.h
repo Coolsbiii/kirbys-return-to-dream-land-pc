@@ -51,8 +51,13 @@ const char *game_release_label(const char *exefs_dir, char *buf, size_t size);
 bool game_version_select(const char *game_dir, char *why, size_t why_size);
 // The selected version (NULL before game_version_select).
 const GameVersion *game_version(void);
-// Kirby Star Allies (its version key kirby_*): the Zelda features and their GA() addresses (all 0) are off.
+// A Kirby title (Star Allies, its version key kirby_*, or Return to Dream Land Deluxe, rtdl_*): the Zelda features
+// and their GA() addresses (all 0) are off.
 bool game_is_kirby(void);
+// Kirby's Return to Dream Land Deluxe: a Kirby title without Star Allies' own addresses.
+bool game_is_rtdl(void);
+// Whether a version key (versions.h) is a Kirby title.
+bool game_key_is_kirby(const char *key);
 // Kirby: its frame-step table {1, 2, 3, 4} and its 16:9 camera aspect float, in the selected version's main
 typedef struct { uint64_t frame_table, aspect; } KirbyAddrs;
 const KirbyAddrs *kirby_addrs(void);

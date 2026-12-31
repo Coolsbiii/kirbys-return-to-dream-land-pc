@@ -552,6 +552,7 @@ PatchSet build_patches(const std::string &version_key) {
     PatchSet ps;
     auto &P = ps.patches;
     auto set = [&](uint64_t a, PatchFn f) { P[a] = f; };
+    if (version_key.rfind("rtdl_", 0) == 0) return ps;  // (Return to Dream Land Deluxe: no patch sites yet)
     if (version_key.rfind("kirby_", 0) == 0) {
         const bool v4 = version_key == "kirby_4_0_0";  // (4.0.0's main: the same code, moved)
         // Kirby's camera aspect getter (0x7000184ca0, the float kirby_wide_frame widens): the cameras that read it

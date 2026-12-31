@@ -159,6 +159,7 @@ static bool level_is_interior(void) {
 // levels, the world map and cutscenes): widened with the window each frame (pace.c kirby_fps's per-frame hook).
 void kirby_wide_frame(void) {
     g_kirby_frames++;
+    if (!kirby_addrs()->aspect) return;  // (no aspect float found for this title yet: leave the game's own)
     *(float *)(uintptr_t)kirby_addrs()->aspect = 16.0f / 9.0f * g_wide;
 }
 // (runtime/gen/patches.cpp) Kirby's cameras that widen read the aspect getter each frame; the world map's camera
