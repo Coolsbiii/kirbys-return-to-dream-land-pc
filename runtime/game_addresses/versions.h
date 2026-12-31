@@ -14,6 +14,10 @@ GA_VERSION(kirby_1_0_0, "Kirby 1.0.0", "059DD87BEDE7C09CCF9BCB9FE528FA9000000000
 // Kirby Star Allies 4.0.0 (update v327680, Dream Friends wave 3): its own main, the same sdk and subsdk0 as 1.0.0.
 // Its few Kirby addresses: game_addresses.c kirby_addrs and runtime/gen/patches.cpp.
 GA_VERSION(kirby_4_0_0, "Kirby 4.0.0", "D55608916FA56C184F2A8FE80DA0427C00000000")
+// Kirby's Return to Dream Land Deluxe 1.0.0 (01006B601380E000, firmware 15.0.1): its own main, sdk, subsdk0 and rtld.
+// No Zelda addresses, and none of Star Allies' either: game_addresses.c kirby_addrs is 0/0 for it, and
+// runtime/gen/patches.cpp patches nothing (see docs/kirby-plan.md).
+GA_VERSION(rtdl_1_0_0, "Kirby RTDL 1.0.0", "FA24EA3C3A512C072A2062556C9C9692B3E6ACE1")
 
 GA_RELEASE(v1_0_1, "1.0.1", "f0fbe16569637adc67a35ed3d9d341ef012bca79cd4011e75f47ab6477b28c0a")
 GA_RELEASE(v1_0_1, "1.1.0", "97eb5b50aab8a01952c3ac390ab57929138b4b030ce806e62d071e1fa6113257")

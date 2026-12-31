@@ -1,0 +1,39 @@
+{
+  "title_id": "01006B601380E000",
+  "name": "Kirby's Return to Dream Land Deluxe",
+  "main_build_id": "FA24EA3C3A512C072A2062556C9C9692B3E6ACE1",
+  "exefs": [
+    {
+      "name": "main",
+      "size": 11923913,
+      "sha256": "0a925193edfa1ecf38e73d1211c8a885c2acafc1a0c13bbbf3b181ceeecafaf0",
+      "build_id": "FA24EA3C3A512C072A2062556C9C9692B3E6ACE1"
+    },
+    {
+      "name": "main.npdm",
+      "size": 1572,
+      "sha256": "0c428d2922da0ea75e1c00d7055529ac0aa2142c746a9647e75675cd709b4712",
+      "build_id": ""
+    },
+    {
+      "name": "rtld",
+      "size": 7132,
+      "sha256": "8e08c8cf2e4d6b39d69643af10ce765d39c06860878224c68f8cafc45a2636aa",
+      "build_id": "567CDD4C5251494C5CD70822E3CCC740C190C2B2"
+    },
+    {
+      "name": "sdk",
+      "size": 5991244,
+      "sha256": "d30e3b441f4cfce2722eac09474354cad82d56741c86240fe4ae0cc4b7fd7df2",
+      "build_id": "3644A6760469451CABC99F00C540ACC2A64AEE41"
+    },
+    {
+      "name": "subsdk0",
+      "size": 3385425,
+      "sha256": "366a266d8be18489795831224d6837884ac8ab1edf5c120754960bbfe9ac6664",
+      "build_id": "D0F13015E5BADF2243D60A2BC9B978DDDBA80608"
+    }
+  ],
+  "romfs_files": 6084,
+  "romfs_bytes": 5333752725
+}
