@@ -26,14 +26,42 @@ to Dream Land Deluxe:
 ## The dump
 
 * archive.org item `01006-b-601380-e-000.-7z`, file `[01006B601380E000].7z` (5,368,962,559 bytes, SHA-1
-  `dbc4fefe54a27b48ee4887eefacb0d02e0f4ea3f`).
-* `.github/workflows/dump.yml` + `scripts/ci/fetch_kirby_dump.sh`: downloads it once, opens the 7z, decrypts the
-  NSP with hactool and a public `prod.keys`, and packs the extracted `exefs/` + `romfs/` into stored zip parts
-  (under GitHub's 2 GiB asset cap) on the `kirby-dump` release. `scripts/ci/zip_dump.py` unpacks them again.
-* `scripts/ci/census.py` writes the pin numbers to `tools/data/kirby-pins.json`: every ExeFS module's size and
-  SHA-256 and the main program's build ID.
+  `dbc4fefe54a27b48ee4887eefacb0d02e0f4ea3f`). Inside: `[01006B601380E000][1.0.0][0][15.0.1].nsp` (5,368,053,696
+  bytes, the base game, no update) and a PNG.
+* `.github/workflows/dump.yml` + `scripts/ci/fetch_kirby_dump.sh`: downloads it once in parallel byte ranges
+  (`scripts/ci/dl.py`; archive.org serves ~250 KB/s per connection), unpacks the 7z, unpacks the NSP container
+  (`hactool -t pfs0`; hactool has no `nsp` type), then decrypts the Program NCA (`hactool -t nca` with the ticket's
+  title key, and a `prod.keys` that reaches key generation 15 — the THZoria set; the AfterHrs one stops at 12 and the
+  sections fail their hashes). The ExeFS + RomFS are packed as stored zip parts on the `kirby-dump` release and
+  `scripts/ci/zip_dump.py` unpacks them again.
+* `scripts/ci/census.py` writes the pin numbers to `tools/data/kirby-pins.json` (also `census.md` on the release).
+
+## Census (1.0.0, firmware 15.0.1)
+
+| exefs module | size | build ID |
+|---|---|---|
+| main | 11,923,913 | `FA24EA3C3A512C072A2062556C9C9692B3E6ACE1` |
+| main.npdm | 1,572 | — |
+| rtld | 7,132 | `567CDD4C5251494C5CD70822E3CCC740C190C2B2` |
+| sdk | 5,991,244 | `3644A6760469451CABC99F00C540ACC2A64AEE41` |
+| subsdk0 | 3,385,425 | `D0F13015E5BADF2243D60A2BC9B978DDDBA80608` |
+
+RomFS: 6,084 files, 5,333,752,725 bytes (4.97 GiB). The generator lifts 65,538 main, 45,923 sdk and 17,807 subsdk0
+functions.
+
+## What the first boots found
+
+1. *The randomizer's code variants are Link's Awakening's* — `tools/rando/patch_variants.json` holds LAS instruction
+   words at LAS offsets; at Kirby's offsets they lifted into branches to addresses that do not exist
+   (`f_70007e1dd0`, undefined at load). The generator now loads them only for the Zelda version keys.
+2. `nn::init::Start` was not found by its exact mangled name; the boot looks it up by symbol, then by substring.
+3. sdk's `vfprintf` calls an address inside itself (`0x700457c59c`) through a register, so no branch named it and
+   `rt_dispatch` found no function there. The generator now treats every aligned 64-bit word of the module's image
+   that lands in its text as a function start (literal pools sit inside the text).
 
 ## Status
 
-Gate 0 (census) is waiting on the archive.org download; see the `kirby-dump` release's `census.md` and
-`tools/data/kirby-pins.json` once it lands.
+The Linux CI lane builds the app, generates the game code from the dump and boots it headless (Xvfb + lavapipe);
+the Windows lane publishes `kirby-rtdl-pc-setup-<version>.zip` (the app + LGPL FFmpeg + zig; no game data) on the
+`latest` release. A shot of the game's own title screen is still the next milestone — see the playtest release's
+`report.txt`.

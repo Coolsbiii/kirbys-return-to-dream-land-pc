@@ -76,7 +76,15 @@ jobs:
             build/obj
             build/lasgame.so
             build/lasgame.so.id
-          key: kirby-gen-${{ hashFiles('runtime/game_addresses/**', 'runtime/gen/**', 'runtime/hle/hle_symbols.txt', 'tools/data/kirby-pins.json', 'Makefile') }}
+          key: kirby-gen-${{ hashFiles('tools/data/kirby-pins.json') }}
+          restore-keys: kirby-gen-
+
+      # A restored cache has every file with the same (extraction) time: the objects are made newer than the generated
+      # C, and `make gen` then rewrites only the chunks whose C changed, which is what make compiles again.
+      - name: Objects newer than the restored C
+        run: |
+          find build/obj -name '*.o' -exec touch {} + 2>/dev/null || true
+          touch build/lasgame.so build/lasgen 2>/dev/null || true
 
       - name: Restore the dump from the kirby-dump release
         env:
@@ -94,14 +102,8 @@ jobs:
         timeout-minutes: 120
         run: |
           set -o pipefail
-          if [ -f build/lasgame.so ] && [ -f generated/main/main_build_id.txt ]; then
-            echo "the cache already has the generated game code and its objects: make gen not needed"
-            find build/obj -name '*.o' -exec touch {} + 2>/dev/null || true
-            touch build/lasgame.so
-          else
-            make lasgen
-            make gen EXEFS=extracted/exefs GENSIMD="--simd c" 2>&1 | tee build/gen.log
-          fi
+          make lasgen
+          make gen EXEFS=extracted/exefs GENSIMD="--simd c" 2>&1 | tee build/gen.log
           ls generated/main | head -5; ls generated/main | wc -l
 
       - name: Build the game library
