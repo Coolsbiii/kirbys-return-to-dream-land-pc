@@ -33,13 +33,13 @@ ls -l "$WORK/game.7z"
 sha256sum "$WORK/game.7z" || true
 
 echo "== 7z listing"
-7z l "$WORK/game.7z" | tail -40
+7z l "$WORK/game.7z" | tail -12
 
 echo "== extract"
 mkdir -p "$WORK/x"
 7z x -y -o"$WORK/x" "$WORK/game.7z" >/dev/null
 rm -f "$WORK/game.7z"   # 5.4 GiB free as soon as the archive is open
-find "$WORK/x" -maxdepth 3 -printf '%s\t%p\n' | sort -k2
+ls -l "$WORK/x" | head -10
 
 # One of these is in the archive: an .nsp, an .xci, or already-extracted exefs/romfs folders.
 if [ -d "$WORK/x/exefs" ] || [ -d "$WORK/x/ExeFS" ]; then
@@ -60,6 +60,7 @@ else
     fi
   done
   [ -n "$keys" ] || { echo 'no prod.keys could be downloaded'; exit 1; }
+  echo "keys: $(grep -c . "$keys") lines, master_key max: $(grep -o '^master_key_[0-9a-fA-F]*' "$keys" | sort | tail -1), titlekek max: $(grep -o '^titlekek_[0-9a-fA-F]*' "$keys" | sort | tail -1)"
 
   # base first, then any update (its files win)
   mapfile -t packs < <(find "$WORK/x" -type f \( -iname '*.nsp' -o -iname '*.xci' \) -printf '%s\t%p\n' | sort -n | cut -f2-)
@@ -74,10 +75,15 @@ else
       *.xci) t=xci ;;
       *)     t=nsp ;;
     esac
+    set +e
     "$WORK/hactool/hactool" -t "$t" --keyset="$keys" \
-      --exefsdir="$WORK/out/$base/exefs" --romfsdir="$WORK/out/$base/romfs" "$pk" > "$WORK/hactool-$base.log" 2>&1 || true
-    tail -20 "$WORK/hactool-$base.log" || true
-    ls -l "$WORK/out/$base" 2>/dev/null || true
+      --exefsdir="$WORK/out/$base/exefs" --romfsdir="$WORK/out/$base/romfs" "$pk" > "$WORK/hactool-$base.log" 2>&1
+    rc=$?
+    set -e
+    echo "hactool exit $rc"
+    grep -aiE 'error|cannot|unknown|unsupported|invalid|missing|wrong|fail' "$WORK/hactool-$base.log" | head -12 || true
+    tail -12 "$WORK/hactool-$base.log" || true
+    ls "$WORK/out/$base" 2>/dev/null | head -5 || true
     rm -f "$pk"
   done
 
@@ -96,7 +102,7 @@ else
   done
 fi
 
-[ -d "$src/exefs" ] && [ -d "$src/romfs" ] || { echo "no exefs/romfs came out of the dump"; find "$WORK" -maxdepth 4 | head -50; exit 1; }
+[ -d "$src/exefs" ] && [ -d "$src/romfs" ] || { echo "no exefs/romfs came out of the dump"; ls -la "$WORK/out" 2>/dev/null | head -10; exit 1; }
 
 # case fixes: the port reads lowercase exefs / romfs
 for a in exefs ExeFS; do [ -d "$src/$a" ] && [ "$a" != exefs ] && ln -sfn "$a" "$src/exefs"; done
