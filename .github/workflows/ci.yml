@@ -66,6 +66,18 @@ jobs:
       - name: App builds
         run: make -j"$(nproc)" build/lasrecomp DEPS="$HOME/sdl3"
 
+      - name: Restore the generated game code and its objects
+        id: gencache
+        uses: actions/cache@v4
+        with:
+          path: |
+            generated
+            build/lasgen
+            build/obj
+            build/lasgame.so
+            build/lasgame.so.id
+          key: kirby-gen-${{ hashFiles('runtime/game_addresses/**', 'runtime/gen/**', 'runtime/hle/hle_symbols.txt', 'tools/data/kirby-pins.json', 'Makefile') }}
+
       - name: Restore the dump from the kirby-dump release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -81,12 +93,16 @@ jobs:
       - name: Generate the game code (make gen)
         timeout-minutes: 120
         run: |
+          set -o pipefail
           make lasgen
           make gen EXEFS=extracted/exefs GENSIMD="--simd c" 2>&1 | tee build/gen.log
+          ls generated/main | head -5; ls generated/main | wc -l
 
       - name: Build the game library
         timeout-minutes: 200
-        run: make -j"$(nproc)" build/lasgame.so DEPS="$HOME/sdl3" 2>&1 | tail -40
+        run: |
+          set -o pipefail
+          make -j"$(nproc)" build/lasgame.so DEPS="$HOME/sdl3" 2>&1 | tail -40
 
       - name: Boot headless (lavapipe) and shoot
         id: boot
@@ -103,6 +119,8 @@ jobs:
             timeout -k 10 1200s xvfb-run -a -s "-screen 0 1280x720x24" ./build/lasrecomp extracted \
             > build/out/boot.log 2>&1
           echo "exit=$?" | tee build/out/status.txt
+          # the app writes its own log into the data folder (runtime/paths.c)
+          cp -f build/testdata/lasrecomp.log build/out/boot.log 2>/dev/null || true
           ls -l build/out || true
           echo "--- log tail"; tail -60 build/out/boot.log || true
           echo "--- log lines"; wc -l build/out/boot.log || true
@@ -121,7 +139,7 @@ jobs:
             cat build/census.md 2>/dev/null || true
             echo "-- boot"
             cat build/out/status.txt 2>/dev/null || true
-            grep -aE '\[game\] version|\[gamelib\]|loaded |relocated|FATAL|\*\*\* ' build/out/boot.log 2>/dev/null | head -40 || true
+            grep -aE '\[game\] version|\[gamelib\]|^loaded |^relocated|FATAL|\*\*\* |\[hle\] UNIMPLEMENTED|\[ipc\]' build/out/boot.log 2>/dev/null | head -60 || true
             echo "-- last lines"
             tail -30 build/out/boot.log 2>/dev/null || true
           } > build/playtest/report.txt
