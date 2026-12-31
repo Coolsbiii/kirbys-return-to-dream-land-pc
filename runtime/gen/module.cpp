@@ -172,13 +172,12 @@ std::vector<uint64_t> Gen::boundaries() {
         if (s.shndx && (s.info & 0xF) == 2) starts.insert(b + s.value);
     for (auto &r : m.nso.relocs)
         if (r.type == R_AARCH64_RELATIVE) starts.insert(b + (uint64_t)r.add);
-    // A function pointer held in the module's own data (a literal pool, a callback table): any aligned 64-bit word
-    // outside the text that lands in the text is a function start. They are reached by an indirect call
-    // (rt_dispatch), which has no other way to know them: sdk's vfprintf calls 0x700457c59c that way.
-    const size_t text_beg = m.nso.text.first, text_end = m.nso.text.first + m.nso.text.second;
+    // A function pointer held in the module's own image (a callback table in .data, or a literal pool in the text
+    // itself: `ldr x10, =code`): any aligned 64-bit word that lands in the text is a function start. They are
+    // reached by an indirect call (rt_dispatch), which has no other way to know them: sdk's vfprintf calls
+    // 0x700457c59c (inside itself) that way.
     const auto &img = m.nso.image;
     for (size_t off = 0; off + 8 <= img.size(); off += 8) {
-        if (off + 8 > text_beg && off < text_end) continue;  // (the text itself is not a pointer table)
         uint64_t v;
         memcpy(&v, img.data() + off, 8);
         if (v >= b && m.in_text(v)) starts.insert(v);

@@ -175,7 +175,9 @@ __attribute__((noinline)) static GuestFn dispatch_slow(Cpu *c) {
     if (!f) {
         uint64_t off;
         const char *s = loader_symbol_at(c->x[30], &off);
-        FATAL("no function at %llx (lr=%llx %s+%llx)\n", pc, c->x[30], s ? s : "?", off);
+        uint64_t poff = 0;
+        const char *ps = loader_symbol_at(pc, &poff);
+        FATAL("no function at %llx (%s+%llx) (lr=%llx %s+%llx)\n", pc, ps ? ps : "?", poff, c->x[30], s ? s : "?", off);
     }
     unsigned h = dcache_slot(pc);
     dcache[h].addr = pc;
