@@ -1,0 +1,151 @@
+name: ci
+
+# Builds the app on Linux, recompiles the game code from the Kirby's Return to Dream Land Deluxe
+# dump (restored from the kirby-dump release), boots it headless on lavapipe and runs the
+# scripted play test. Screenshots and report.txt go to the playtest release.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kirby-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  SDL3_VERSION: 3.4.16
+  SDL3_SHA256: 7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free runner disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL 2>/dev/null || true
+          sudo apt-get update -o Acquire::Languages=none -o Acquire::Retries=3
+          sudo apt-get clean
+          df -h /
+
+      - name: Packages
+        run: |
+          sudo apt-get install -y --no-install-recommends clang lld make pkg-config cmake ninja-build \
+            libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libvulkan-dev libshaderc-dev \
+            libvulkan-memory-allocator-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev libdrm-dev libgbm-dev \
+            libpulse-dev libasound2-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev libibus-1.0-dev \
+            xvfb mesa-vulkan-drivers vulkan-tools python3 unzip
+
+      - name: SDL3 cache
+        id: sdl
+        uses: actions/cache@v4
+        with:
+          path: ~/sdl3
+          key: sdl3-${{ env.SDL3_VERSION }}-ubuntu-24.04
+
+      - name: SDL3 from source
+        if: steps.sdl.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o sdl.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-$SDL3_VERSION/SDL3-$SDL3_VERSION.tar.gz"
+          echo "$SDL3_SHA256  sdl.tar.gz" | sha256sum -c
+          tar xf sdl.tar.gz
+          cmake -S "SDL3-$SDL3_VERSION" -B sdl-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl3" \
+                -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+          cmake --build sdl-build
+          cmake --install sdl-build
+
+      - name: App builds
+        run: make -j"$(nproc)" build/lasrecomp DEPS="$HOME/sdl3"
+
+      - name: Restore the dump from the kirby-dump release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/parts"
+          gh release download kirby-dump --repo "$GITHUB_REPOSITORY" --pattern 'dump-part-*.zip' --dir "$RUNNER_TEMP/parts"
+          python3 scripts/ci/zip_dump.py unpack --src "$RUNNER_TEMP"/parts/dump-part-*.zip --dst extracted --remove
+
+      - name: Census
+        run: |
+          python3 scripts/ci/census.py extracted --json tools/data/kirby-pins.json | tee build/census.md
+
+      - name: Generate the game code (make gen)
+        timeout-minutes: 120
+        run: |
+          make lasgen
+          make gen EXEFS=extracted/exefs GENSIMD="--simd c" 2>&1 | tee build/gen.log
+
+      - name: Build the game library
+        timeout-minutes: 200
+        run: make -j"$(nproc)" build/lasgame.so DEPS="$HOME/sdl3" 2>&1 | tail -40
+
+      - name: Boot headless (lavapipe) and shoot
+        id: boot
+        timeout-minutes: 40
+        run: |
+          export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
+          mkdir -p build/out build/testdata build/testsave
+          set +e
+          LARECOMP_NO_AUDIO=1 LARECOMP_NO_MOVIE_AUDIO=1 LARECOMP_NO_UPDATE_CHECK=1 LARECOMP_HIDDEN=1 \
+          LARECOMP_DATA_ROOT="$PWD/build/testdata" LARECOMP_SAVE_DIR="$PWD/build/testsave" \
+          LARECOMP_NO_LAUNCHER=1 \
+          LARECOMP_INPUT="300:A:6,520:A:6,900:A:6,1300:A:6,1900:A:6,2600:A:6,3400:A:6,4300:A:6,5400:A:6,6600:A:6" \
+          LARECOMP_WINDOW_SHOT=4000 LARECOMP_SHOT_PATH="$PWD/build/out/title.png" LARECOMP_EXIT_AFTER_SHOT=1 \
+            timeout -k 10 1200s xvfb-run -a -s "-screen 0 1280x720x24" ./build/lasrecomp extracted \
+            > build/out/boot.log 2>&1
+          echo "exit=$?" | tee build/out/status.txt
+          ls -l build/out || true
+          echo "--- log tail"; tail -60 build/out/boot.log || true
+          echo "--- log lines"; wc -l build/out/boot.log || true
+
+      - name: Report
+        if: always()
+        run: |
+          mkdir -p build/playtest
+          cp -f build/out/*.png build/playtest/ 2>/dev/null || true
+          cp -f build/out/boot.log build/playtest/run.log 2>/dev/null || true
+          cp -f build/census.md build/playtest/census.md 2>/dev/null || true
+          {
+            echo "Kirby's Return to Dream Land Deluxe play test"
+            echo "commit: $GITHUB_SHA"
+            echo "-- census"
+            cat build/census.md 2>/dev/null || true
+            echo "-- boot"
+            cat build/out/status.txt 2>/dev/null || true
+            grep -aE '\[game\] version|\[gamelib\]|loaded |relocated|FATAL|\*\*\* ' build/out/boot.log 2>/dev/null | head -40 || true
+            echo "-- last lines"
+            tail -30 build/out/boot.log 2>/dev/null || true
+          } > build/playtest/report.txt
+          cat build/playtest/report.txt || true
+
+      - name: Publish playtest release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=(build/playtest/*)
+          gh release view playtest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create playtest --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Play-test screenshots" \
+              --notes "Screenshots and report.txt from a headless boot on lavapipe (Xvfb) of the built Linux game." || true
+          for f in "${files[@]}"; do
+            [ -f "$f" ] || continue
+            gh release upload playtest "$f" --repo "$GITHUB_REPOSITORY" --clobber || true
+          done
+
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kirby-playtest
+          path: build/playtest
+          if-no-files-found: ignore
