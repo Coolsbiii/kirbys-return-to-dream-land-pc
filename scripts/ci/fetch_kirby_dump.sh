@@ -17,8 +17,8 @@ mkdir -p "$WORK" "$OUT"
 # prod.keys candidates, tried in order (public repositories that ship prod.keys; only the console
 # keys, no title keys, and none of the game's own data).
 KEY_URLS=(
-  https://raw.githubusercontent.com/AfterHrs/prodkeys/main/prod.keys
   https://raw.githubusercontent.com/THZoria/NX_Firmware/master/prod.keys
+  https://raw.githubusercontent.com/AfterHrs/prodkeys/main/prod.keys
   https://raw.githubusercontent.com/Prodkeyspro/Prod-Keys/main/prod.keys
   https://raw.githubusercontent.com/sthetix/PROD.KEYS/main/prod.keys
 )
@@ -53,14 +53,21 @@ else
     echo "hactool did not build"; ls -l "$WORK/hactool" | head -20; exit 1; }
   ls -l "$WORK/hactool/hactool"
 
-  keys=""
+  # Pick the keyset that goes highest: a title made with firmware 15 needs its titlekek_0f, and
+  # some prod.keys files stop at 12. All candidates are downloaded, the deepest one wins.
+  keys=""; best=-1; i=0
   for u in "${KEY_URLS[@]}"; do
-    if curl -fsSL --retry 2 -o "$WORK/prod.keys" "$u" && grep -q '^master_key_00' "$WORK/prod.keys"; then
-      keys="$WORK/prod.keys"; echo "keys: $u"; break
+    i=$((i + 1)); f="$WORK/keys-$i.txt"
+    if curl -fsSL --retry 2 -o "$f" "$u" && grep -q '^master_key_00' "$f"; then
+      mk=$(grep -o '^master_key_[0-9a-fA-F]*' "$f" | sed 's/.*_//' | sort | tail -1)
+      tk=$(grep -o '^titlekek_[0-9a-fA-F]*' "$f" | sed 's/.*_//' | sort | tail -1)
+      echo "keys candidate $i: master_key_$mk titlekek_$tk ($(grep -c . "$f") lines) $u"
+      v=$((16#$mk))
+      if [ "$v" -gt "$best" ]; then best=$v; keys="$f"; fi
     fi
   done
   [ -n "$keys" ] || { echo 'no prod.keys could be downloaded'; exit 1; }
-  echo "keys: $(grep -c . "$keys") lines, master_key max: $(grep -o '^master_key_[0-9a-fA-F]*' "$keys" | sort | tail -1), titlekek max: $(grep -o '^titlekek_[0-9a-fA-F]*' "$keys" | sort | tail -1)"
+  echo "using keyset $keys (master_key up to $best)"
 
   # base first, then any update (its files win)
   mapfile -t packs < <(find "$WORK/x" -type f \( -iname '*.nsp' -o -iname '*.xci' \) -printf '%s\t%p\n' | sort -n | cut -f2-)
