@@ -13,13 +13,14 @@ on:
       - 'scripts/ci/fetch_kirby_dump.sh'
       - 'scripts/ci/zip_dump.py'
       - 'scripts/ci/census.py'
+      - 'scripts/ci/dl.py'
 
 permissions:
   contents: write
 
 concurrency:
   group: kirby-dump
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   dump:

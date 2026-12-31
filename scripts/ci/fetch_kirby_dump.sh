@@ -24,9 +24,11 @@ KEY_URLS=(
 )
 
 echo "== fetch: $ARC"
-curl -fL --retry 8 --retry-delay 10 --retry-all-errors -C - -o "$WORK/game.7z" "$ARC" \
-  -w 'curl: %{size_download} bytes in %{time_total}s (%{speed_download} B/s)\n' || {
+# archive.org gives a few hundred KB/s per connection: parallel byte ranges (scripts/ci/dl.py).
+if [ ! -f "$WORK/game.7z" ] || ! python3 -c "import sys,os; sys.exit(0 if os.path.getsize('$WORK/game.7z') == ${KIRBY_7Z_SIZE:-0} else 1)" 2>/dev/null; then
+  python3 scripts/ci/dl.py "$ARC" "$WORK/game.7z" --threads "${KIRBY_DL_THREADS:-8}" || {
     echo "download failed; size on disk:"; ls -l "$WORK/game.7z" || true; exit 1; }
+fi
 ls -l "$WORK/game.7z"
 sha256sum "$WORK/game.7z" || true
 
