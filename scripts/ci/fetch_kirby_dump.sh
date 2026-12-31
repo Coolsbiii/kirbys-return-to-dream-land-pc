@@ -76,37 +76,43 @@ else
 
   for pk in "${packs[@]}"; do
     base=$(basename "$pk")
-    echo "== hactool $base"
-    mkdir -p "$WORK/out/$base"
+    out="$WORK/out/$base"
+    mkdir -p "$out/pfs0"
+    echo "== extract the NCAs from $base"
+    # hactool has no "nsp" type: an NSP is a PFS0 container of NCAs + ticket. -t pfs0 unpacks them.
     case "${base,,}" in
       *.xci) t=xci ;;
-      *)     t=nsp ;;
+      *)     t=pfs0 ;;
     esac
     set +e
-    "$WORK/hactool/hactool" -t "$t" --keyset="$keys" \
-      --exefsdir="$WORK/out/$base/exefs" --romfsdir="$WORK/out/$base/romfs" "$pk" > "$WORK/hactool-$base.log" 2>&1
+    "$WORK/hactool/hactool" -t "$t" --outdir="$out/pfs0" "$pk" > "$WORK/pfs0-$base.log" 2>&1
     rc=$?
     set -e
-    echo "hactool exit $rc"
-    grep -aiE 'error|cannot|unknown|unsupported|invalid|missing|wrong|fail' "$WORK/hactool-$base.log" | head -12 || true
-    tail -12 "$WORK/hactool-$base.log" || true
-    ls "$WORK/out/$base" 2>/dev/null | head -5 || true
+    echo "hactool -t $t exit $rc"
+    grep -aiE 'error|cannot|unknown|unsupported|invalid|missing|wrong|fail' "$WORK/pfs0-$base.log" | head -8 || true
+    tail -6 "$WORK/pfs0-$base.log" || true
+    ls -S "$out/pfs0" 2>/dev/null | head -6 || true
     rm -f "$pk"
   done
 
+  # The Program NCA is the biggest one in the container: its ExeFS + RomFS are what the port builds from.
+  prog=$(find "$WORK/out" -type f -name '*.nca' -printf '%s\t%p\n' | sort -n | tail -1 | cut -f2-)
+  [ -n "$prog" ] || { echo 'no NCA came out of the container'; exit 1; }
+  echo "== program NCA: $prog ($(stat -c%s "$prog") bytes)"
+  dest="$WORK/out/program"
+  mkdir -p "$dest"
+  set +e
+  "$WORK/hactool/hactool" -t nca --keyset="$keys" \
+    --exefsdir="$dest/exefs" --romfsdir="$dest/romfs" "$prog" > "$WORK/hactool-program.log" 2>&1
+  rc=$?
+  set -e
+  echo "hactool -t nca exit $rc"
+  grep -aiE 'error|cannot|unknown|unsupported|invalid|missing|wrong|fail|titlekey' "$WORK/hactool-program.log" | head -12 || true
+  tail -14 "$WORK/hactool-program.log" || true
+  ls "$dest" 2>/dev/null | head -5 || true
+
   # merge (base first, updates over it) -- in place: the runner's disk only ever holds one copy
-  mapfile -t dirs < <(find "$WORK/out" -mindepth 1 -maxdepth 1 -type d | sort)
-  src="$WORK/merged"
-  rm -rf "$src"
-  [ "${#dirs[@]}" -gt 0 ] && mv "${dirs[0]}" "$src"
-  for d in "${dirs[@]:1}"; do
-    for sub in exefs romfs; do
-      [ -d "$d/$sub" ] || continue
-      mkdir -p "$src/$sub"
-      cp -a "$d/$sub/." "$src/$sub/" || true
-    done
-    rm -rf "$d"
-  done
+  src="$dest"
 fi
 
 [ -d "$src/exefs" ] && [ -d "$src/romfs" ] || { echo "no exefs/romfs came out of the dump"; ls -la "$WORK/out" 2>/dev/null | head -10; exit 1; }
