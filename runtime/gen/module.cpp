@@ -777,7 +777,12 @@ static void run(const LasgenOptions &o) {
         r.log("%s: game version %s (build %.16s), address table %s", name.c_str(), gv->label, gv->build_id,
               version.c_str());
     }
-    auto rando_code = load_rando_code(o.patch_variants, o.patch_variants_text);
+    // The randomizer's code variants are Link's Awakening's own instruction words at Link's Awakening's addresses
+    // (tools/rando/patch_variants.json): another game's module has its own instructions at those offsets, and a
+    // variant word lifted there branches to addresses that don't exist (Kirby RTDLD's main called f_70007e1dd0).
+    const bool zelda_game = version.empty() || version.rfind("v1_0_", 0) == 0;
+    auto rando_code = zelda_game ? load_rando_code(o.patch_variants, o.patch_variants_text)
+                                 : std::map<uint64_t, std::vector<uint32_t>>();
     Gen g(m, ps, rando_code);
     std::vector<uint64_t> starts = g.boundaries();
     std::map<uint64_t, std::string> hle;

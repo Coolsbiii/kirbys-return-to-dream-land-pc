@@ -94,8 +94,12 @@ jobs:
         timeout-minutes: 120
         run: |
           set -o pipefail
-          make lasgen
-          make gen EXEFS=extracted/exefs GENSIMD="--simd c" 2>&1 | tee build/gen.log
+          if [ -f build/lasgame.so ] && [ -f generated/main/main_build_id.txt ]; then
+            echo "the cache already has the generated game code and its objects: make gen not needed"
+          else
+            make lasgen
+            make gen EXEFS=extracted/exefs GENSIMD="--simd c" 2>&1 | tee build/gen.log
+          fi
           ls generated/main | head -5; ls generated/main | wc -l
 
       - name: Build the game library
@@ -111,14 +115,23 @@ jobs:
           export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
           mkdir -p build/out build/testdata build/testsave
           set +e
-          LARECOMP_NO_AUDIO=1 LARECOMP_NO_MOVIE_AUDIO=1 LARECOMP_NO_UPDATE_CHECK=1 LARECOMP_HIDDEN=1 \
-          LARECOMP_DATA_ROOT="$PWD/build/testdata" LARECOMP_SAVE_DIR="$PWD/build/testsave" \
-          LARECOMP_NO_LAUNCHER=1 \
-          LARECOMP_INPUT="300:A:6,520:A:6,900:A:6,1300:A:6,1900:A:6,2600:A:6,3400:A:6,4300:A:6,5400:A:6,6600:A:6" \
-          LARECOMP_WINDOW_SHOT=4000 LARECOMP_SHOT_PATH="$PWD/build/out/title.png" LARECOMP_EXIT_AFTER_SHOT=1 \
-            timeout -k 10 1200s xvfb-run -a -s "-screen 0 1280x720x24" ./build/lasrecomp extracted \
-            > build/out/boot.log 2>&1
-          echo "exit=$?" | tee build/out/status.txt
+          ( LARECOMP_NO_AUDIO=1 LARECOMP_NO_MOVIE_AUDIO=1 LARECOMP_NO_UPDATE_CHECK=1 LARECOMP_HIDDEN=1 \
+            LARECOMP_DATA_ROOT="$PWD/build/testdata" LARECOMP_SAVE_DIR="$PWD/build/testsave" \
+            LARECOMP_NO_LAUNCHER=1 \
+            LARECOMP_INPUT="300:A:6,520:A:6,900:A:6,1300:A:6,1900:A:6,2600:A:6,3400:A:6,4300:A:6,5400:A:6,6600:A:6" \
+            LARECOMP_WINDOW_SHOT=4000 LARECOMP_SHOT_PATH="$PWD/build/out/title.png" LARECOMP_EXIT_AFTER_SHOT=1 \
+              timeout -k 10 900s xvfb-run -a -s "-screen 0 1280x720x24" ./build/lasrecomp extracted \
+              > build/out/stdout.log 2>&1 ) &
+          pid=$!
+          # a FATAL (or a crash line) ends it: no need to sit out the timeout
+          for i in $(seq 1 900); do
+            kill -0 $pid 2>/dev/null || break
+            if [ -f build/testdata/lasrecomp.log ] && grep -qaE 'FATAL|\*\*\* ' build/testdata/lasrecomp.log; then
+              sleep 5; kill $pid 2>/dev/null; break
+            fi
+            sleep 1
+          done
+          wait $pid; echo "exit=$?" | tee build/out/status.txt
           # the app writes its own log into the data folder (runtime/paths.c)
           cp -f build/testdata/lasrecomp.log build/out/boot.log 2>/dev/null || true
           ls -l build/out || true
