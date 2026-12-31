@@ -102,13 +102,13 @@ else
   dest="$WORK/out/program"
   mkdir -p "$dest"
   set +e
-  "$WORK/hactool/hactool" -t nca --keyset="$keys" \
-    --exefsdir="$dest/exefs" --romfsdir="$dest/romfs" "$prog" > "$WORK/hactool-program.log" 2>&1
+  "$WORK/hactool/hactool" -t nca -x --suppresskeys --keyset="$keys" \
+    --exefsdir="$dest/exefs" --romfsdir="$dest/romfs" --section0dir="$dest/s0" --section1dir="$dest/s1" \
+    "$prog" > "$WORK/hactool-program.log" 2>&1
   rc=$?
   set -e
   echo "hactool -t nca exit $rc"
-  grep -aiE 'error|cannot|unknown|unsupported|invalid|missing|wrong|fail|titlekey' "$WORK/hactool-program.log" | head -12 || true
-  tail -14 "$WORK/hactool-program.log" || true
+  grep -av 'Failed to match key' "$WORK/hactool-program.log" | tail -50 || true
   ls "$dest" 2>/dev/null | head -5 || true
 
   # merge (base first, updates over it) -- in place: the runner's disk only ever holds one copy
