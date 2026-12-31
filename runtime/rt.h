@@ -103,6 +103,8 @@ extern Module g_modules[4];
 extern int g_nmodules;
 void loader_load(const char *exefs_dir);  // (again after a reboot: modules are reloaded into wiped memory)
 uint64_t loader_find_symbol(const char *name);
+uint64_t loader_find_symbol_substr(const char *sub, int *which);
+int loader_log_symbols(const char *sub, int max);
 const char *loader_symbol_at(uint64_t addr, uint64_t *offset);
 
 // ---- dispatch.c

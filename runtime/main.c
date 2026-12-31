@@ -244,7 +244,16 @@ static void boot(const char *root) {
     LOG("main thread: prio %d, stack 0x%x\n", prio, stack_size);
 
     uint64_t start = loader_find_symbol("_ZN2nn4init5StartEmmPFvvES2_");
-    if (!start) FATAL("nn::init::Start not found\n");
+    if (!start) {  // (the same entry point, mangled another way by this SDK version)
+        int which = -1;
+        start = loader_find_symbol_substr("4init5StartE", &which);
+        if (start) LOG("[boot] nn::init::Start found as another signature in %s (%llx)\n", g_modules[which].name,
+                       (unsigned long long)start);
+    }
+    if (!start) {
+        int n = loader_log_symbols("init", 24);
+        FATAL("nn::init::Start not found (%d symbols with 'init' in their name logged)\n", n);
+    }
     uint64_t init_fn = hle_register("<rtld_init_sdk>", rtld_init_sdk);
     uint64_t fini_fn = hle_register("<rtld_init_main>", rtld_init_main);
     KThread *t = kernel_create_main_thread(start, stack_size, prio);

@@ -109,6 +109,38 @@ uint64_t loader_find_symbol(const char *name) {
     return 0;
 }
 
+// The first defined symbol whose name contains sub (in module order): for entry points whose exact mangled name
+// differs between SDK versions (nn::init::Start is 5StartEmm... in one firmware and another in the next).
+uint64_t loader_find_symbol_substr(const char *sub, int *which) {
+    for (int mi = 0; mi < g_nmodules; mi++) {
+        Module *m = &g_modules[mi];
+        for (uint64_t i = 1; i < m->nsyms; i++) {
+            Elf64Sym *s = sym(m, i);
+            if (s->shndx && strstr(symname(m, s), sub)) {
+                if (which) *which = mi;
+                return m->base + s->value;
+            }
+        }
+    }
+    return 0;
+}
+
+// Logs up to max defined symbols (of any module) whose name contains sub: what a missing entry point is called here.
+int loader_log_symbols(const char *sub, int max) {
+    int n = 0;
+    for (int mi = 0; mi < g_nmodules && n < max; mi++) {
+        Module *m = &g_modules[mi];
+        for (uint64_t i = 1; i < m->nsyms && n < max; i++) {
+            Elf64Sym *s = sym(m, i);
+            if (s->shndx && strstr(symname(m, s), sub)) {
+                LOG("[sym] %s %llx %s\n", m->name, (unsigned long long)(m->base + s->value), symname(m, s));
+                n++;
+            }
+        }
+    }
+    return n;
+}
+
 const char *loader_symbol_at(uint64_t addr, uint64_t *offset) {
     const char *best = NULL;
     uint64_t best_addr = 0;
