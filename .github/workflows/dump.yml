@@ -49,7 +49,7 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL 2>/dev/null || true
           sudo apt-get update -o Acquire::Languages=none -o Acquire::Retries=3
-          sudo apt-get install -y --no-install-recommends p7zip-full 7zip build-essential git curl ca-certificates
+          sudo apt-get install -y --no-install-recommends p7zip-full 7zip build-essential libmbedtls-dev git curl ca-certificates
           df -h /
 
       - name: Fetch and unpack the dump

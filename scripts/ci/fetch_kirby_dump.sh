@@ -47,8 +47,10 @@ if [ -d "$WORK/x/exefs" ] || [ -d "$WORK/x/ExeFS" ]; then
   src="$WORK/x"
 else
   echo "== build hactool"
-  git clone --depth 1 https://github.com/SciresM/hactool "$WORK/hactool" >/dev/null 2>&1 || true
-  (cd "$WORK/hactool" && make -j"$(nproc)" >/dev/null) || (cd "$WORK/hactool" && gcc -O2 -o hactool hactool.c)
+  rm -rf "$WORK/hactool"
+  git clone --depth 1 https://github.com/SciresM/hactool "$WORK/hactool"
+  (cd "$WORK/hactool" && cp config.mk.template config.mk && make -j"$(nproc)") || {
+    echo "hactool did not build"; ls -l "$WORK/hactool" | head -20; exit 1; }
   ls -l "$WORK/hactool/hactool"
 
   keys=""
