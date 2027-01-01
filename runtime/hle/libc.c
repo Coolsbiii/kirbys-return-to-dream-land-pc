@@ -48,3 +48,30 @@ static void vabort_impl(Cpu *c) {
 }
 void hle__ZN2nn4diag6detail10VAbortImplEPKcS3_S3_iPKNS_6ResultEPKNS_2os17UserExceptionInfoES3_St9__va_list(Cpu *c) { vabort_impl(c); }
 void hle__ZN2nn4diag6detail10VAbortImplEPKcS3_S3_iPKNS_6ResultEPKNS_2os17UserExceptionInfoES3_RSt9__va_list(Cpu *c) { vabort_impl(c); }
+
+// The C / C++ runtime's own stops, named so a boot stop says what called them (an abort() with no message is
+// usually std::terminate, or a throw whose type never got caught: __cxa_throw carries the type_info).
+void hle_abort(Cpu *c) {
+    uint64_t off = 0;
+    const char *s = loader_symbol_at(c->x[30], &off);
+    FATAL("abort() from %s+%llx (lr %llx)\n", s ? s : "?", (unsigned long long)off, (unsigned long long)c->x[30]);
+}
+void hle__ZSt9terminatev(Cpu *c) {
+    uint64_t off = 0;
+    const char *s = loader_symbol_at(c->x[30], &off);
+    FATAL("std::terminate from %s+%llx (lr %llx)\n", s ? s : "?", (unsigned long long)off, (unsigned long long)c->x[30]);
+}
+// (kept for a symbol table that names it; not in hle_symbols.txt: a thrown exception may be caught, so the real
+// one has to run)
+void hle___cxa_throw(Cpu *c) {
+    const char *tn = NULL;
+    uint64_t ti = c->x[1];
+    if (ti >= GUEST_LO && ti + 16 <= GUEST_HI) {
+        uint64_t np = *(const uint64_t *)(uintptr_t)(ti + 8);
+        if (np >= GUEST_LO && np < GUEST_HI) tn = (const char *)(uintptr_t)np;
+    }
+    uint64_t off = 0;
+    const char *s = loader_symbol_at(c->x[30], &off);
+    FATAL("__cxa_throw: type \"%s\" from %s+%llx (lr %llx)\n", tn ? tn : "?", s ? s : "?", (unsigned long long)off,
+          (unsigned long long)c->x[30]);
+}
