@@ -86,7 +86,7 @@ jobs:
           find build/obj -name '*.o' -exec touch {} + 2>/dev/null || true
           touch build/lasgen 2>/dev/null || true
           # the library is linked again so its .id file names what this run's generator built (a stale id refuses to load)
-          rm -f build/lasgame.so build/lasgame.so.id
+          rm -f build/lasgame.so build/lasgame.so.id build/obj/tools/gamelib_entry.o
 
       - name: Restore the dump from the kirby-dump release
         env:
