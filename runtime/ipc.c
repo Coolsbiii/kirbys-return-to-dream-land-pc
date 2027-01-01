@@ -61,18 +61,25 @@ uint32_t ipc_connect_named_port(const char *name) {
 }
 
 // ------------------------------------------------------------------ sm:
+// [12.0.0+] sm: is a TIPC interface: the command id sits in Header0Tag's low 16 bits and the payload follows
+// the 8-byte header directly (no CMIF SFCI header, no 16-byte alignment); cmds 0..4 are the same ones + 16.
 SERVICE("sm:", sm_handler) {
     (void)s;
     switch (req->cmd) {
-    case 0:  // RegisterClient
+    case 0:   // RegisterClient
+    case 16:  // RegisterClient (TIPC)
         break;
-    case 1: {  // GetServiceHandle(name)
+    case 1:   // GetServiceHandle(name)
+    case 17: {  // GetServiceHandle(name) (TIPC)
         char name[9] = {0};
         memcpy(name, req->data, 8);
         LOG("[sm] GetService %s\n", name);
         ipc_return_object(resp, service_lookup(name));
         break;
     }
+    case 18:  // RegisterService (TIPC)
+    case 19:  // UnregisterService (TIPC)
+        break;
     default:
         LOG("[sm] unknown cmd %u\n", req->cmd);
     }
@@ -141,7 +148,13 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
     }
     uint8_t *payload = (uint8_t *)aligned;
     bool dom = false;  // response is domain-wrapped
-    if (req.type == 4 || req.type == 6) {
+    bool tipc = req.type > 7;  // (TIPC: the tag is the command id - 0x10 and up on sm:)
+    if (tipc) {
+        req.cmd = req.type;
+        req.data = (const uint8_t *)p;  // raw data directly after the header block (no 16-byte alignment)
+        req.data_size = raw_words * 4;
+        sess->svc->handler(sess->svc, &req, &resp);
+    } else if (req.type == 4 || req.type == 6) {
         if (sess->domain) {
             dom = true;
             uint8_t dcmd = payload[0];
@@ -219,6 +232,21 @@ write_response:;
     }
     memset(msg, 0, 0x100);
     uint32_t *w = msg;
+    if (tipc) {  // TIPC reply: the tag echoed, optional handles, then the result word and the out data, no alignment
+        bool special = resp.ncopy || resp.nmove;
+        uint32_t raw_words_out = 1 + (resp.data_size + 3) / 4;
+        w[0] = req.cmd & 0xFFFF;
+        w[1] = raw_words_out | (special ? 0x80000000u : 0);
+        uint32_t *q = w + 2;
+        if (special) {
+            *q++ = ((uint32_t)resp.ncopy << 1) | ((uint32_t)resp.nmove << 5);
+            for (int i = 0; i < resp.ncopy; i++) *q++ = resp.copy_handles[i];
+            for (int i = 0; i < resp.nmove; i++) *q++ = resp.move_handles[i];
+        }
+        *q++ = resp.result;
+        memcpy(q, resp.data, resp.data_size);
+        return 0;
+    }
     int has_handles = resp.ncopy || resp.nmove;
     uint32_t payload_words = 4 + (resp.data_size + 3) / 4;   // SFCO header + data
     if (dom) payload_words += 4 + ndomain_out;

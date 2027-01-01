@@ -66,10 +66,12 @@ functions.
    The entry check reads `c->pc`, so every direct call (`bl` to a known function) and tail branch (`b`) now sets
    `c->pc = target` before the call — a stale `c->pc` sent a normally called function into its own switch and
    recursed (host stack overflow in `f_70045c4250`, from `nn::init::Start+0x2c`).
-5. Past that, sdk's init arrays (112) and subsdk0's (45) run, two IPC requests arrive as message types 16 and 17
-   (not the 4/5/6/7 the IPC layer knows), and the game then calls `svcBreak(reason=0)` from `main`'s
-   `f_700416d120` through sdk. The runtime now logs the service name and header words of an unknown IPC message
-   and the break's info words, plus module symbol names for the guest callers.
+5. Past that, sdk's init arrays (112) and subsdk0's (45) run, then `nn::lm::Initialize` asks `sm:` for the `lm`
+   service. `sm:` is a TIPC interface since firmware 12.0.0 (the command id is the low 16 bits of Header0Tag, 16+,
+   raw data right after the 8-byte header with no SFCI header and no 16-byte alignment), and the runtime's IPC
+   layer only spoke CMIF. `runtime/ipc.c` now parses TIPC requests and writes TIPC replies (tag echoed, handles,
+   result word, out data), and `sm:` handles TIPC RegisterClient (16), GetServiceHandle (17), RegisterService (18)
+   and UnregisterService (19).
 
 ## The modules
 
