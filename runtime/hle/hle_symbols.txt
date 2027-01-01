@@ -15,3 +15,4 @@ _ZSt9terminatev
 __assert_fail
 __assert_func
 __stack_chk_fail
+__cxa_throw
