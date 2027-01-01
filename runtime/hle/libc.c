@@ -56,6 +56,26 @@ void hle_abort(Cpu *c) {
     const char *s = loader_symbol_at(c->x[30], &off);
     FATAL("abort() from %s+%llx (lr %llx)\n", s ? s : "?", (unsigned long long)off, (unsigned long long)c->x[30]);
 }
+static const char *gstr(Cpu *c, int r) {  // (a guest C string argument, if it points into guest memory)
+    uint64_t p = c->x[r];
+    if (p < GUEST_LO || p + 1 >= GUEST_HI) return "?";
+    const unsigned char *s = (const unsigned char *)(uintptr_t)p;
+    int n = 0;
+    while (n < 256 && s[n]) n++;
+    return (const char *)s;
+}
+void hle___assert_fail(Cpu *c) {  // (expr, file, line, func)
+    FATAL("assert failed: %s\n    in %s (%s:%d)\n", gstr(c, 0), gstr(c, 3), gstr(c, 1), (int)c->x[2]);
+}
+void hle___assert_func(Cpu *c) {  // (file, line, func, expr)
+    FATAL("assert failed: %s\n    in %s (%s:%d)\n", gstr(c, 3), gstr(c, 2), gstr(c, 0), (int)c->x[1]);
+}
+void hle___stack_chk_fail(Cpu *c) {
+    uint64_t off = 0;
+    const char *s = loader_symbol_at(c->x[30], &off);
+    FATAL("stack protector: __stack_chk_fail from %s+%llx (lr %llx)\n", s ? s : "?", (unsigned long long)off,
+          (unsigned long long)c->x[30]);
+}
 void hle__ZSt9terminatev(Cpu *c) {
     uint64_t off = 0;
     const char *s = loader_symbol_at(c->x[30], &off);
