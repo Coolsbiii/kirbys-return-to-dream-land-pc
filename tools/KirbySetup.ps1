@@ -465,7 +465,7 @@ $hero.Add_Paint({
 })
 $playPage.Controls.Add($hero)
 
-$setupCard = New-Card $playPage 0 178 712 240 'Setup' 'It gets the game files, unpacks them and builds the game code - no questions asked.'
+$setupCard = New-Card $playPage 0 178 712 240 'Setup' 'The whole setup runs in this window - about 20 minutes on a fast connection.'
 
 $stepLabel = New-Label $setupCard 18 60 'Checking your PC...' 11.5 $true $gold
 $detailLabel = New-Object System.Windows.Forms.Label
@@ -517,6 +517,7 @@ $setupCard.Controls.Add($badLabel)
 
 $playBtn = New-FlatButton $playPage 0 428 280 58 'Play' 'play'
 $playBtn.Font = New-Font 13 $true
+$playBtn.Enabled = $false
 $setupBtn = New-FlatButton $playPage 290 432 140 50 'Set it up' 'gold'
 $folderBtn = New-FlatButton $playPage 440 432 130 50 'Open folder' 'ghost'
 $closeBtn = New-FlatButton $playPage 582 432 130 50 'Close' 'ghost'
@@ -574,7 +575,7 @@ foreach ($row in $keyRows) {
 $keyNote = New-Label $keysCard 16 412 'In game: F1 or Esc opens the menu, F11 switches full screen, F9 takes a frame dump.' 8.5 $false $muted
 $keyNote.MaximumSize = New-Object System.Drawing.Size 308, 0
 
-$padCard = New-Card $ctlPage 352 70 360 466 'Controllers' 'Xbox, PlayStation and Switch pads all work - buttons map by position.'
+$padCard = New-Card $ctlPage 352 70 360 466 'Controllers' 'Xbox, PlayStation and Switch pads all work by position.'
 [void](New-OfficialPadTile $padCard 16 64 100 'pad-xbox.png' 'Xbox')
 [void](New-OfficialPadTile $padCard 124 64 100 'pad-playstation.png' 'PlayStation')
 [void](New-OfficialPadTile $padCard 232 64 100 'pad-switch.png' 'Switch')
