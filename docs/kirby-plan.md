@@ -76,6 +76,8 @@ functions.
 6. `nnMain` calls `nnMain+0xd8` through `x10` (`blr`, not a `bl`, so nothing named it as a function start). It is
    pinned as a generator hint by main's build ID (`k_fn_hints[]`), and the ADRP+ADD address scan's window grew
    from 8 to 24 instructions so a code address materialized further from its page load is caught too.
+7. `apm::SetPerformanceConfiguration` calls `apm::CheckPerformanceList+0xae` the same way (sdk); pinned too, and
+   the ADRP+ADD scan now also reads the LSL #12 shift of the add.
 
 ## The modules
 

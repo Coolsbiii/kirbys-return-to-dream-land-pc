@@ -786,6 +786,7 @@ static const struct {
     {"3644A6760469451C", 0x700457c59cull},  // sdk vfprintf+0x834, called through x10 from vfprintf+0x6b4
     {"3644A6760469451C", 0x700457ced8ull},  // sdk vfprintf+0x1170, the same call site, another table entry
     {"FA24EA3C3A512C07", 0x70008b6848ull},  // main nnMain+0xd8, called through x10 from nnMain+0x7c
+    {"3644A6760469451C", 0x7004039984ull},  // sdk apm::CheckPerformanceList+0xae, called through x10 from SetPerformanceConfiguration
 };
 
 static void run(const LasgenOptions &o) {
@@ -864,11 +865,13 @@ static void run(const LasgenOptions &o) {
             int64_t imm = (int64_t)((((w >> 5) & 0x7FFFF) << 2) | ((w >> 29) & 3));
             if (imm & (1 << 20)) imm -= 1 << 21;
             adrp_regs[(int)(w & 31)] = {(pc & ~0xFFFull) + (uint64_t)(imm * 4096), i};
-        } else if ((w & 0xFFC00000) == 0x91000000) {  // ADD (imm, 64-bit, no shift)
+        } else if ((w & 0xFF800000) == 0x91000000) {  // ADD (imm, 64-bit), with or without the LSL #12 shift
             int rn = (int)((w >> 5) & 31);
             auto it = adrp_regs.find(rn);
             if (it != adrp_regs.end() && i - it->second.second <= 24) {
-                uint64_t t = it->second.first + ((w >> 10) & 0xFFF);
+                uint64_t imm = (w >> 10) & 0xFFF;
+                if ((w >> 22) & 1) imm <<= 12;
+                uint64_t t = it->second.first + imm;
                 if (m.in_text(t)) start_set.insert(t);
             }
         }
