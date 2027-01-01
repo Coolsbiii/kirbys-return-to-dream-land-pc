@@ -63,6 +63,13 @@ functions.
    function that holds the address, and only enters it at an interior label when that function was generated with
    the all-labels switch (`<name>_fn_all[]`, next to `<name>_fn_addrs[]`/`_fn_ptrs[]`; `GAMELIB_ABI 3`). Functions
    without the switch re-ran from their entry and recursed to death (`a31830f`), hence the per-function flag.
+   The entry check reads `c->pc`, so every direct call (`bl` to a known function) and tail branch (`b`) now sets
+   `c->pc = target` before the call — a stale `c->pc` sent a normally called function into its own switch and
+   recursed (host stack overflow in `f_70045c4250`, from `nn::init::Start+0x2c`).
+5. Past that, sdk's init arrays (112) and subsdk0's (45) run, two IPC requests arrive as message types 16 and 17
+   (not the 4/5/6/7 the IPC layer knows), and the game then calls `svcBreak(reason=0)` from `main`'s
+   `f_700416d120` through sdk. The runtime now logs the service name and header words of an unknown IPC message
+   and the break's info words, plus module symbol names for the guest callers.
 
 ## The modules
 

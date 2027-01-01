@@ -819,9 +819,19 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         x[1] = o ? ((KThread *)o)->id : 0;
         break;
     }
-    case 0x26:  // Break
+    case 0x26: {  // Break
         if (x[0] & 0x80000000u) { LOG("[kernel] Break notification %llx\n", x[0]); x[0] = R_OK; break; }
-        FATAL("svcBreak(reason=%llx, info=%llx, size=%llx) at %llx\n", x[0], x[1], x[2], pc);
+        uint64_t boff = 0;
+        const char *bsym = loader_symbol_at(pc, &boff);
+        LOG("svcBreak(reason=%llx, info=%llx, size=%llx) at %llx (%s+%llx)\n", x[0], x[1], x[2], pc, bsym ? bsym : "?",
+            boff);
+        if (x[1] >= GUEST_LO && x[1] + 16 <= GUEST_HI) {  // what the break message holds (usually a small struct)
+            const uint32_t *w = (const uint32_t *)(uintptr_t)x[1];
+            LOG("[kernel] break info: %08x %08x %08x %08x\n", w[0], w[1], w[2], w[3]);
+        }
+        FATAL("svcBreak(reason=%llx, info=%llx, size=%llx) at %llx (%s+%llx)\n", x[0], x[1], x[2], pc, bsym ? bsym : "?",
+              boff);
+    }
     case 0x27: debug_string(x[0], x[1]); x[0] = R_OK; break;
     case 0x29: {  // GetInfo(_, id0, handle, id1)
         uint32_t id0 = (uint32_t)x[1];

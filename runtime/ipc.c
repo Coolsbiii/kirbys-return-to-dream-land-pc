@@ -198,7 +198,8 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
             LOG("[ipc] control cmd %u\n", req.cmd);
         }
     } else {
-        LOG("[ipc] message type %u\n", req.type);
+        LOG("[ipc] message type %u on %s (handle %x): %08x %08x %08x %08x %08x %08x\n", req.type, sess->svc->name, handle,
+            msg[0], msg[1], msg[2], msg[3], msg[4], msg[5]);
     }
 
 write_response:;
