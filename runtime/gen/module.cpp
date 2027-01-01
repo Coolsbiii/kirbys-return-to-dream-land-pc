@@ -787,6 +787,7 @@ static const struct {
     {"3644A6760469451C", 0x700457ced8ull},  // sdk vfprintf+0x1170, the same call site, another table entry
     {"FA24EA3C3A512C07", 0x70008b6848ull},  // main nnMain+0xd8, called through x10 from nnMain+0x7c
     {"3644A6760469451C", 0x7004039984ull},  // sdk apm::CheckPerformanceList+0xae, called through x10 from SetPerformanceConfiguration
+    {"3644A6760469451C", 0x700436d44cull},  // sdk oe::SetFocusHandlingMode+0x5c, called through x10 from its own +0x20
 };
 
 static void run(const LasgenOptions &o) {

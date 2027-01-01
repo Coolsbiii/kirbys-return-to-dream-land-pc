@@ -190,6 +190,13 @@ __attribute__((noinline)) static GuestFn dispatch_slow(Cpu *c) {
         const char *s = loader_symbol_at(c->x[30], &off);
         uint64_t poff = 0;
         const char *ps = loader_symbol_at(pc, &poff);
+        // the caller's instructions around the call, so the addressing mode that made pc is on record
+        uint64_t lr = c->x[30];
+        if (lr >= GUEST_LO && lr + 16 <= GUEST_HI) {
+            LOG("no function at %llx: caller %llx words:", pc, lr);
+            for (int k = -6; k <= 2; k++) LOG(" %08x", *(const uint32_t *)(uintptr_t)(lr + (int64_t)k * 4));
+            LOG("\n");
+        }
         FATAL("no function at %llx (%s+%llx) (lr=%llx %s+%llx)\n", pc, ps ? ps : "?", poff, c->x[30], s ? s : "?", off);
     }
     unsigned h = dcache_slot(pc);

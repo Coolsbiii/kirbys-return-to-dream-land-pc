@@ -78,6 +78,8 @@ functions.
    from 8 to 24 instructions so a code address materialized further from its page load is caught too.
 7. `apm::SetPerformanceConfiguration` calls `apm::CheckPerformanceList+0xae` the same way (sdk); pinned too, and
    the ADRP+ADD scan now also reads the LSL #12 shift of the add.
+8. `oe::SetFocusHandlingMode` calls its own `+0x5c` the same way; pinned, and the missing-function FATAL now logs
+   the caller's instructions around the call so the addressing mode is on record if it happens again.
 
 ## The modules
 
