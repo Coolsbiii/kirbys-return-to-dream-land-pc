@@ -49,8 +49,9 @@ done
 wait "$pid"
 rc=$?
 echo "exit=$rc" > "$OUT/status.txt"
-# the app writes its own log into the data folder (runtime/paths.c)
+# the app writes its own log into the data folder (runtime/paths.c): the version line, the crash, the fps lines
 cp -f "$LOG" "$OUT/game.log" 2>/dev/null || true
+[ -f "$OUT/game.log" ] || cp -f "$OUT/run.log" "$OUT/game.log" 2>/dev/null || : > "$OUT/game.log"
 
 # Every shot the run took, renamed by frame.
 for f in build/shots_*.png "$OUT/final.png"; do
@@ -67,14 +68,14 @@ done
   echo "-- input"
   echo "$INPUT"
   echo "-- log"
-  grep -aE '\[game\] version|\[gamelib\]|^loaded |^relocated|FATAL|\*\*\* ' "$OUT/run.log" | head -30
+  grep -aE '\[game\] version|\[gamelib\]|^loaded |^relocated|FATAL|\*\*\* |\[hle\] UNIMPLEMENTED|\[ipc\]' "$OUT/game.log" | head -40 || true
   echo "-- shots"
   ls -1 "$OUT"/*.png 2>/dev/null || echo "(no shots)"
   echo "-- frame rate"
-  grep -aoE '[0-9.]+ fps' "$OUT/run.log" | awk '{s+=$1; n++; if (n==1 || $1<mn) mn=$1; if ($1>mx) mx=$1}
+  grep -aoE '[0-9.]+ fps' "$OUT/game.log" | awk '{s+=$1; n++; if (n==1 || $1<mn) mn=$1; if ($1>mx) mx=$1}
     END { if (n) printf "fps: avg %.1f, min %.1f, max %.1f (%d samples)\n", s/n, mn, mx, n; else print "fps: none logged" }'
   echo "-- last lines"
-  tail -20 "$OUT/run.log"
+  tail -40 "$OUT/game.log"
 } > "$OUT/report.txt"
 
 cat "$OUT/report.txt"

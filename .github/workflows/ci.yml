@@ -76,8 +76,10 @@ jobs:
             build/obj
             build/lasgame.so
             build/lasgame.so.id
-          key: kirby-gen-${{ hashFiles('tools/data/kirby-pins.json') }}
-          restore-keys: kirby-gen-
+          key: kirby-gen-v2-${{ hashFiles('tools/data/kirby-pins.json') }}
+          restore-keys: |
+            kirby-gen-v2-
+            kirby-gen-
 
       # A restored cache has every file with the same (extraction) time: the objects are made newer than the generated
       # C, and `make gen` then rewrites only the chunks whose C changed, which is what make compiles again.
@@ -145,6 +147,7 @@ jobs:
           mkdir -p build/playtest
           cp -f build/out/*.png build/playtest/ 2>/dev/null || true
           cp -f build/out/run.log build/playtest/run.log 2>/dev/null || true
+          cp -f build/out/game.log build/playtest/game.log 2>/dev/null || true
           cp -f build/census.md build/playtest/census.md 2>/dev/null || true
           cp -f build/diag.txt build/playtest/diag.txt 2>/dev/null || true
           {
