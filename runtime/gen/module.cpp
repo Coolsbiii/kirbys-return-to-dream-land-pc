@@ -370,7 +370,9 @@ bool Gen::jump_table_fallthrough(uint64_t br_pc, uint64_t entry, uint64_t end, s
 
 // ------------------------------------------------------------ functions
 
-// True if the br register comes from address arithmetic (a table) rather than a load.
+// True if the br register comes from a table rather than a computed offset: address arithmetic, or a load
+// (a function pointer table: sdk's vfprintf does `ldr x10, [x8, x9, lsl 3]` then `br x10`, reaching labels inside
+// itself — the whole function then gets the all-labels dispatch, whose switch on pc jumps to any instruction).
 bool Gen::computed_target(uint64_t br_pc, uint64_t entry) {
     uint32_t rn = bits(m.word(br_pc), 5, 5);
     uint64_t a = br_pc - 4;
@@ -380,6 +382,9 @@ bool Gen::computed_target(uint64_t br_pc, uint64_t entry) {
         if ((w & 31) == rn) {
             if ((w & 0x1F000000) == 0x0B000000) return true;  // ADD/SUB (shifted or extended register)
             if ((w & 0x9F000000) == 0x10000000) return true;  // ADR
+            if ((w & 0xFFC00000) == 0xF9400000) return true;  // LDR xN, [xM, #imm] (64-bit pointer table)
+            if ((w & 0xFFE00C00) == 0xF8600000) return true;  // LDR xN, [xM, xK, lsl #3]
+            if ((w & 0xFF000000) == 0x58000000) return true;  // LDR xN, <literal>
             return false;
         }
         a -= 4;
