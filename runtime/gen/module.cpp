@@ -828,14 +828,8 @@ static void run(const LasgenOptions &o) {
     // Partition text into functions; any branch/call target outside its function becomes a new boundary (splitting
     // the containing function) until a fixpoint is reached.
     std::set<uint64_t> start_set(starts.begin(), starts.end());
-    for (const auto &h : k_fn_hints) {
-        bool same = true;
-        for (int i = 0; i < 16; i++) {
-            char c = i < (int)m.nso.build_id.size() ? (char)toupper((unsigned char)m.nso.build_id[i]) : '0';
-            if (c != h.module_build_id[i]) same = false;
-        }
-        if (same && m.in_text(h.addr)) start_set.insert(h.addr);
-    }
+    for (const auto &h : k_fn_hints)
+        if (m.in_text(h.addr)) start_set.insert(h.addr);  // (an absolute guest address: only its own module has it in text)
     for (size_t i = 0; i < m.words.size(); i++) {
         uint32_t w = m.words[i];
         if ((w & 0xFC000000) == 0x94000000) {
