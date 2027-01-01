@@ -33,6 +33,18 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      # (Windows PowerShell 5.1, what Olivia double-clicks: a parse error in the setup window stops it before it opens)
+      - name: PowerShell scripts parse
+        shell: powershell
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem tools\*.ps1) {
+            $err = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$err)
+            foreach ($e in $err) { Write-Host "::error file=tools/$($f.Name),line=$($e.Extent.StartLineNumber)::$($e.Message)"; $bad = 1 }
+          }
+          exit $bad
+
       # MSYS2 on C: (NTFS): the runner's ReFS D: breaks clang's .c as C++ hard link trick
       - uses: msys2/setup-msys2@v2
         with:
