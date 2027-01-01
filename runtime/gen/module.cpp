@@ -778,6 +778,7 @@ static const struct {
     uint64_t addr;
 } k_fn_hints[] = {
     {"3644A6760469451C", 0x700457c59cull},  // sdk vfprintf+0x834, called through x10 from vfprintf+0x6b4
+    {"3644A6760469451C", 0x700457ced8ull},  // sdk vfprintf+0x1170, the same call site, another table entry
 };
 
 static void run(const LasgenOptions &o) {
