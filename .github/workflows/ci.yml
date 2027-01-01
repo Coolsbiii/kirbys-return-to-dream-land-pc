@@ -76,8 +76,9 @@ jobs:
             build/obj
             build/lasgame.so
             build/lasgame.so.id
-          key: kirby-gen-v2-${{ hashFiles('tools/data/kirby-pins.json') }}
+          key: kirby-gen-v3-${{ hashFiles('tools/data/kirby-pins.json', 'runtime/gen/*.cpp', 'runtime/gen/*.hpp', 'runtime/gen/*.h', 'runtime/gen/*.inc', 'runtime/gamelib.h', 'runtime/cpu.h', 'runtime/simd.h', 'runtime/simd_fp.h', 'runtime/game_addresses/*.h', 'tools/gamelib_entry.c', 'runtime/hle/hle_symbols.txt', 'tools/rando/patch_variants.json') }}
           restore-keys: |
+            kirby-gen-v3-
             kirby-gen-v2-
             kirby-gen-
 
@@ -86,7 +87,10 @@ jobs:
       - name: Objects newer than the restored C
         run: |
           find build/obj -name '*.o' -exec touch {} + 2>/dev/null || true
-          # build/lasgen is NOT touched: make rebuilds it from the restored sources (the generator is what changes)
+          # a restored cache's files carry the restore time: drop the generator so make rebuilds it from this
+          # checkout (a changed generator is then always what runs); its output is compared byte for byte by
+          # gen, so an unchanged generator leaves the generated C and its objects alone
+          rm -f build/lasgen
           # the library is linked again so its .id file names what this run's generator built (a stale id refuses to load)
           rm -f build/lasgame.so build/lasgame.so.id build/obj/tools/gamelib_entry.o
 

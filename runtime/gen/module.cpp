@@ -438,7 +438,7 @@ std::vector<std::string> Gen::render_single(const Insn &ins, uint64_t a,
             uint64_t t = ins.target;
             if (m.in_text(t)) {
                 m.impl->refs.insert(t);
-                return {"c->x[30] = " + gaddr(a + 4) + "; " + fname(t) + "(c);"};
+                return {"c->pc = " + gaddr(t) + "; c->x[30] = " + gaddr(a + 4) + "; " + fname(t) + "(c);"};
             }
             return {"c->x[30] = " + gaddr(a + 4) + "; c->pc = " + gaddr(t) + "; rt_dispatch(c);"};
         }
@@ -483,7 +483,9 @@ std::vector<std::string> Gen::emit_function(uint64_t entry, uint64_t end, const 
         if (entry <= t && t < end) return "goto L_" + hexs(t) + ";";
         if (!m.in_text(t)) return "c->pc = " + gaddr(t) + "; __attribute__((musttail)) return rt_dispatch(c);";
         refs.insert(t);
-        return "__attribute__((musttail)) return " + fname(t) + "(c);";
+        // c->pc names the function being entered: its "if (c->pc != entry) goto L_dispatch" tells a plain call from a
+        // dispatch to an address inside it (a stale c->pc sent a called function into the all-labels switch)
+        return "c->pc = " + gaddr(t) + "; __attribute__((musttail)) return " + fname(t) + "(c);";
     };
 
     // Functions with jump tables also get the all-instruction fallback: a table whose emulation missed some cases then
@@ -612,7 +614,7 @@ std::vector<std::string> Gen::emit_function(uint64_t entry, uint64_t end, const 
             uint64_t t = ins.target;
             if (m.in_text(t)) {
                 refs.insert(t);
-                out.push_back("    c->x[30] = " + gaddr(a + 4) + "; " + fname(t) + "(c);");
+                out.push_back("    c->pc = " + gaddr(t) + "; c->x[30] = " + gaddr(a + 4) + "; " + fname(t) + "(c);");
             } else {
                 out.push_back("    c->x[30] = " + gaddr(a + 4) + "; c->pc = " + gaddr(t) + "; rt_dispatch(c);");
             }

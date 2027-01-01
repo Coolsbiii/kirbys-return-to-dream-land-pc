@@ -766,7 +766,7 @@ void plat_print_backtrace(void) {
         if (!dladdr(bt[i], &di)) di.dli_fname = NULL;
         bool ours = di.dli_fbase && di.dli_fbase == self.dli_fbase;
         const char *s = plat_symbol(pc, &off);
-        if (!s && ours) s = rt_host_fn_name(pc, &off);
+        if (!s) s = rt_host_fn_name(pc, &off);  // (a generated game function: in lasgame.so, not this exe)
         const char *mod = di.dli_fname ? (strrchr(di.dli_fname, '/') ? strrchr(di.dli_fname, '/') + 1 : di.dli_fname) : "?";
         uint64_t moff = pc - (uint64_t)(uintptr_t)di.dli_fbase;
         if (s && ours) fprintf(stderr, "  #%-2d %016llx %s+%llx (lasrecomp+%llx)\n", i, (unsigned long long)pc, s,
