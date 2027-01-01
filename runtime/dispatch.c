@@ -8,7 +8,7 @@
 #include "gamelib.h"
 #include "hle.h"
 
-typedef struct { const uint64_t *addrs; const GuestFn *fns; uint64_t count, lo, hi; } FnTable;
+typedef struct { const uint64_t *addrs; const GuestFn *fns; const uint8_t *all; uint64_t count, lo, hi; } FnTable;
 static FnTable tables[3];
 static int ntables = 2;  // (3 with subsdk0)
 
@@ -127,13 +127,13 @@ void dispatch_init(void) {  // (after gamelib_load)
         if (!moved[t]) FATAL("out of memory\n");
         for (uint64_t i = 0; i < cnt[t]; i++) moved[t][i] = src[t][i] - GUEST_CANON + GUEST_LO;
     }
-    tables[0] = (FnTable){moved[0], g->main_fns, nm, moved[0][0], moved[0][nm - 1]};
-    tables[1] = (FnTable){moved[1], g->sdk_fns, ns, moved[1][0], moved[1][ns - 1]};
-    if (nu) tables[2] = (FnTable){moved[2], g->sub_fns, nu, moved[2][0], moved[2][nu - 1]};
+    tables[0] = (FnTable){moved[0], g->main_fns, g->main_all, nm, moved[0][0], moved[0][nm - 1]};
+    tables[1] = (FnTable){moved[1], g->sdk_fns, g->sdk_all, ns, moved[1][0], moved[1][ns - 1]};
+    if (nu) tables[2] = (FnTable){moved[2], g->sub_fns, g->sub_all, nu, moved[2][0], moved[2][nu - 1]};
 #else
-    tables[0] = (FnTable){g->main_addrs, g->main_fns, nm, g->main_addrs[0], g->main_addrs[nm - 1]};
-    tables[1] = (FnTable){g->sdk_addrs, g->sdk_fns, ns, g->sdk_addrs[0], g->sdk_addrs[ns - 1]};
-    if (nu) tables[2] = (FnTable){g->sub_addrs, g->sub_fns, nu, g->sub_addrs[0], g->sub_addrs[nu - 1]};
+    tables[0] = (FnTable){g->main_addrs, g->main_fns, g->main_all, nm, g->main_addrs[0], g->main_addrs[nm - 1]};
+    tables[1] = (FnTable){g->sdk_addrs, g->sdk_fns, g->sdk_all, ns, g->sdk_addrs[0], g->sdk_addrs[ns - 1]};
+    if (nu) tables[2] = (FnTable){g->sub_addrs, g->sub_fns, g->sub_all, nu, g->sub_addrs[0], g->sub_addrs[nu - 1]};
 #endif
 }
 
@@ -184,7 +184,7 @@ __attribute__((noinline)) static GuestFn dispatch_slow(Cpu *c) {
                 if (ft->addrs[mid] <= pc) lo = mid + 1;
                 else hi = mid;
             }
-            if (lo > 0) return ft->fns[lo - 1];
+            if (lo > 0 && ft->all && ft->all[lo - 1]) return ft->fns[lo - 1];
         }
         uint64_t off;
         const char *s = loader_symbol_at(c->x[30], &off);

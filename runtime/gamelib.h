@@ -27,7 +27,7 @@
 #ifndef GAMELIB_ID
 #define GAMELIB_ID "dev"
 #endif
-#define GAMELIB_ABI 2
+#define GAMELIB_ABI 3  // (3: GameLibTables carries the all-labels flags)
 #define GAMELIB_FULL_ID_SIZE 96
 
 // The id a library for the game files in game_dir has (<id>-<build ID>, id = GAMELIB_ID, or the iOS build's for an
@@ -58,6 +58,7 @@ typedef struct {
     const uint64_t *sub_addrs;  // subsdk0 (Kirby's third module): NULL / count 0 when the game has none
     const GuestFn *sub_fns;
     const uint64_t *sub_count;
+    const uint8_t *main_all, *sdk_all, *sub_all;  // per function: 1 = generated with the all-labels switch (dispatch.c)
 } GameLibTables;
 
 // The library's one exported function (tools/gamelib_entry.c).

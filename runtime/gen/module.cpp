@@ -1056,6 +1056,15 @@ static void run(const LasgenOptions &o) {
         for (size_t i = 0; i < order.size(); i++) f += (i ? ",\n" : "") + fname(order[i]);
         f += "};\n";
         f += cat("const uint64_t ", name, "_fn_count = ", order.size(), ";\n");
+        // Which functions were generated with the all-labels switch: dispatch.c enters one of those at an address
+        // inside it (a call to a label no branch named), and the function's own top jumps to the label.
+        f += "const uint8_t " + name + "_fn_all[] = {\n";
+        for (size_t i = 0; i < order.size(); i++) {
+            auto it = entries.find(order[i]);
+            f += (it != entries.end() && !it->second.scan->tables.empty()) ? "1," : "0,";
+            if (i % 48 == 47) f += "\n";
+        }
+        f += "};\n";
         if (o.dyn_base) {  // (in each module's table, weak: main and sdk share one; the table keeps CANON addresses)
             f += "// the guest window's start (--dyn-base): the runtime sets it before any game code runs\n";
             f += "__attribute__((weak, visibility(\"hidden\"))) uint64_t lasgame_gb = " + hx(CANON) + ";\n";
