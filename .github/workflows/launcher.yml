@@ -1,0 +1,75 @@
+name: Launcher window test
+
+# Fast check of the setup/launcher window alone (about a minute): Windows PowerShell 5.1
+# builds it with -SelfTest, saves a picture of both pages and checks what it shows.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/launcher.yml'
+      - 'tools/KirbySetup.ps1'
+      - 'tools/assets/**'
+
+permissions:
+  contents: write
+
+jobs:
+  launcher:
+    name: Setup window test
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the setup window (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $out = 'build\launcher'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          & .\tools\KirbySetup.ps1 -SelfTest -Shot "$out\setup.png" -Page play
+          if ($LASTEXITCODE) { throw "selftest (play) exited with $LASTEXITCODE" }
+          & .\tools\KirbySetup.ps1 -SelfTest -Shot "$out\setup-controls.png" -Page controls
+          if ($LASTEXITCODE) { throw "selftest (controls) exited with $LASTEXITCODE" }
+          foreach ($name in @('setup', 'setup-controls')) {
+            $png = "$out\$name.png"
+            $txt = "$out\$name.png.txt"
+            if (-not (Test-Path $png)) { throw "no picture at $png" }
+            if (-not (Test-Path $txt)) { throw "no result at $txt" }
+            if ((Get-Item $png).Length -lt 3000) { throw "picture too small: $name" }
+            $said = (Get-Content $txt -Raw).Trim()
+            Write-Host "result: $said"
+            if ($said -notmatch 'selftest: ok') { throw "selftest ($name) failed: $said" }
+            if ($said -notmatch 'art=8') { throw "official art not loaded ($name): $said" }
+          }
+
+      - name: Upload the setup pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-pictures
+          path: build/launcher/
+          if-no-files-found: ignore
+
+      - name: Publish the setup pictures
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @()
+          if (Test-Path build\launcher) {
+            foreach ($f in Get-ChildItem build\launcher -File) {
+              if ($f.Extension -in '.png', '.txt') { $files += $f.FullName }
+            }
+          }
+          if ($files.Count -gt 0) {
+            gh release view playtest *> $null
+            if ($LASTEXITCODE -ne 0) { gh release create playtest --title "Play-test screenshots" --notes "Play-test shots and test outputs." *> $null }
+            for ($i = 0; $i -lt 3; $i++) {
+              gh release upload playtest @files --clobber
+              if ($LASTEXITCODE -eq 0) { break }
+              Start-Sleep -Seconds 5
+            }
+          }
+          exit 0

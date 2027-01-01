@@ -17,8 +17,9 @@ with `exefs` and `romfs` in it), wait for the build, press Play.
 
 ## Controls
 
-Keyboard and controller, the whole list with the defaults: [docs/CONTROLS-PC.md](docs/CONTROLS-PC.md). Open the
-in-game menu with **F1** to see and change every binding, the video and sound settings, the resolution, and to
+Keyboard and controller, the whole list with the defaults: [docs/CONTROLS-PC.md](docs/CONTROLS-PC.md). The
+launcher's **CONTROLS** page shows the keyboard keys and the official controller pictures; in game, open the
+menu with **F1** to see and change every binding, the video and sound settings, the resolution, and to
 reset them.
 
 ## Where things live

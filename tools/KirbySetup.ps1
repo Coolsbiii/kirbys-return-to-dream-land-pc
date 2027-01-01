@@ -1,7 +1,7 @@
 <#
-  Kirby's Return to Dream Land Deluxe on PC - the one-window setup.
+  Kirby's Return to Dream Land Deluxe on PC - the one-window launcher and setup.
 
-  Double-click Setup.bat (or Play.bat). The window does the whole job by itself:
+  Double-click Setup.bat (or Play.bat). The PLAY page does the whole job by itself:
 
     1. downloads the game files from the kirby-dump release (three zips, ~5.35 GB), resuming a part
        that was cut off;
@@ -9,11 +9,16 @@
     3. runs lasrecomp.exe --prepare, which builds the game code from those files (once, 10-30 min);
     4. the Play button starts the game.
 
+  The CONTROLS page lists the keyboard keys and shows the official controller renders.
+
   Every step shows a progress bar, the numbers behind it and about how many minutes are left.
   The choice of folders is kept in %LOCALAPPDATA%\KirbyPC\setup.ini, so the next start opens ready
   to play. Nothing is hidden: setup-log.txt beside the exe has every line, larecomp.log the game's.
+
+  -SelfTest [-Shot <png>] [-Page play|controls] opens the window, saves a picture of it and writes
+  what it shows beside it (CI's launcher check uses this), then closes without starting a setup.
 #>
-param([switch]$NoWindow)
+param([switch]$NoWindow, [switch]$SelfTest, [string]$Shot = '', [string]$Page = 'play')
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -70,96 +75,547 @@ function Test-Built {
     return (Test-Path -LiteralPath (Join-Path $data 'lasgame.dll')) -or (Test-Path -LiteralPath (Join-Path $game 'lasgame.dll'))
 }
 
+# ---------------------------------------------------------------- official art
+
+# Nintendo's own Kirby's Return to Dream Land Deluxe logo, key art banner, cover and Kirby art,
+# plus the official Xbox, PlayStation and Switch controller renders, sit in assets\ beside this
+# script. A missing or unreadable file just leaves that one picture out, so the window still
+# opens from a copy without the assets folder.
+$artDir = Join-Path $PSScriptRoot 'assets'
+$script:art = @{}
+$artNames = @('kirby-logo.png', 'kirby-banner.png', 'kirby-cover.jpg', 'kirby-art.png', 'kirby-icon.png',
+    'pad-xbox.png', 'pad-playstation.png', 'pad-switch.png')
+
+function Load-Art {
+    foreach ($name in $artNames) {
+        $img = $null
+        $path = Join-Path $artDir $name
+        if (Test-Path -LiteralPath $path) {
+            try { $img = [System.Drawing.Image]::FromFile($path) } catch { $img = $null }
+        }
+        $script:art[$name] = $img
+    }
+}
+function Get-Art([string]$name) {
+    if ($script:art.ContainsKey($name)) { return $script:art[$name] }
+    return $null
+}
+# The box an image fills inside a frame without stretching it, or $null when the art is missing.
+function Get-ArtFit([string]$name, [int]$x, [int]$y, [int]$w, [int]$h) {
+    $img = Get-Art $name
+    if (-not $img -or $img.Width -le 0 -or $img.Height -le 0) { return $null }
+    $scale = [Math]::Min($w / $img.Width, $h / $img.Height)
+    $dw = [int]($img.Width * $scale)
+    $dh = [int]($img.Height * $scale)
+    if ($dw -lt 1 -or $dh -lt 1) { return $null }
+    return @{
+        Image = $img
+        X = $x + [int](($w - $dw) / 2)
+        Y = $y + [int](($h - $dh) / 2)
+        W = $dw
+        H = $dh
+    }
+}
+function Draw-Art($g, [string]$name, [int]$x, [int]$y, [int]$w, [int]$h) {
+    $fit = Get-ArtFit $name $x $y $w $h
+    if (-not $fit) { return $false }
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $rect = New-Object System.Drawing.Rectangle $fit.X, $fit.Y, $fit.W, $fit.H
+    $g.DrawImage($fit.Image, $rect)
+    return $true
+}
+function Draw-ArtRounded($g, [string]$name, [int]$x, [int]$y, [int]$w, [int]$h, [int]$radius) {
+    $fit = Get-ArtFit $name $x $y $w $h
+    if (-not $fit) { return $false }
+    $gp = New-RoundPath ([single]$fit.X) ([single]$fit.Y) ([single]$fit.W) ([single]$fit.H) ([single]$radius)
+    $state = $g.Save()
+    $g.SetClip($gp)
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $rect = New-Object System.Drawing.Rectangle $fit.X, $fit.Y, $fit.W, $fit.H
+    $g.DrawImage($fit.Image, $rect)
+    $g.Restore($state)
+    $gp.Dispose()
+    return $true
+}
+
+# ---------------------------------------------------------------- colours and small drawing helpers
+
+$ink = [System.Drawing.Color]::FromArgb(13, 17, 48)
+$railColor = [System.Drawing.Color]::FromArgb(10, 13, 38)
+$panelColor = [System.Drawing.Color]::FromArgb(22, 28, 72)
+$raised = [System.Drawing.Color]::FromArgb(33, 42, 96)
+$raisedHot = [System.Drawing.Color]::FromArgb(48, 60, 126)
+$lineColor = [System.Drawing.Color]::FromArgb(58, 72, 140)
+$textColor = [System.Drawing.Color]::FromArgb(245, 247, 255)
+$muted = [System.Drawing.Color]::FromArgb(165, 178, 224)
+$soft = [System.Drawing.Color]::FromArgb(205, 214, 246)
+$pink = [System.Drawing.Color]::FromArgb(240, 62, 142)
+$pinkHot = [System.Drawing.Color]::FromArgb(255, 96, 166)
+$gold = [System.Drawing.Color]::FromArgb(255, 201, 64)
+$goldHot = [System.Drawing.Color]::FromArgb(255, 219, 110)
+$green = [System.Drawing.Color]::FromArgb(104, 232, 164)
+$badColor = [System.Drawing.Color]::FromArgb(255, 170, 170)
+$chipColor = [System.Drawing.Color]::FromArgb(46, 58, 122)
+
+function New-Font([double]$size, [bool]$bold = $false) {
+    $style = [System.Drawing.FontStyle]::Regular
+    if ($bold) { $style = [System.Drawing.FontStyle]::Bold }
+    return New-Object System.Drawing.Font -ArgumentList 'Segoe UI', $size, $style
+}
+
+function New-RoundPath([single]$x, [single]$y, [single]$w, [single]$h, [single]$r) {
+    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+    if ($r -le 0 -or $w -le 1 -or $h -le 1) {
+        $path.AddRectangle((New-Object System.Drawing.RectangleF -ArgumentList $x, $y, $w, $h))
+        return $path
+    }
+    $d = [single]($r * 2)
+    if ($d -gt $w) { $d = $w }
+    if ($d -gt $h) { $d = $h }
+    $path.AddArc($x, $y, $d, $d, 180, 90)
+    $path.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+    $path.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90)
+    $path.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
+    $path.CloseFigure()
+    return $path
+}
+
+function Set-Round($ctrl, [int]$radius) {
+    $gp = New-RoundPath ([single]0) ([single]0) ([single]$ctrl.Width) ([single]$ctrl.Height) ([single]$radius)
+    $ctrl.Region = New-Object System.Drawing.Region -ArgumentList $gp
+    $gp.Dispose()
+}
+
+function New-Label($parent, [int]$x, [int]$y, [string]$text, [double]$size = 10, [bool]$bold = $false, $color = $null) {
+    $lbl = New-Object System.Windows.Forms.Label
+    $lbl.Text = $text
+    $lbl.AutoSize = $true
+    $lbl.Location = New-Object System.Drawing.Point $x, $y
+    $lbl.Font = New-Font $size $bold
+    $lbl.BackColor = $parent.BackColor
+    if ($color) { $lbl.ForeColor = $color } else { $lbl.ForeColor = $textColor }
+    $parent.Controls.Add($lbl)
+    return $lbl
+}
+
+function New-Card($parent, [int]$x, [int]$y, [int]$w, [int]$h, [string]$title = '', [string]$sub = '') {
+    $card = New-Object System.Windows.Forms.Panel
+    $card.Location = New-Object System.Drawing.Point $x, $y
+    $card.Size = New-Object System.Drawing.Size $w, $h
+    $card.BackColor = $panelColor
+    Set-Round $card 16
+    $card.Add_Paint({
+        param($s, $e)
+        $g = $e.Graphics
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $gp = New-RoundPath ([single]0.5) ([single]0.5) ([single]($s.Width - 1.5)) ([single]($s.Height - 1.5)) ([single]16)
+        $pen = New-Object System.Drawing.Pen $lineColor, 1
+        $g.DrawPath($pen, $gp)
+        $pen.Dispose()
+        $gp.Dispose()
+    })
+    $parent.Controls.Add($card)
+    if ($title) { [void](New-Label $card 16 12 $title 11 $true $textColor) }
+    if ($sub) { [void](New-Label $card 16 36 $sub 8.5 $false $muted) }
+    return $card
+}
+
+function New-FlatButton($parent, [int]$x, [int]$y, [int]$w, [int]$h, [string]$text, [string]$style = 'ghost') {
+    $b = New-Object System.Windows.Forms.Button
+    $b.Text = $text
+    $b.FlatStyle = 'Flat'
+    $b.FlatAppearance.BorderSize = 0
+    $b.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $b.Font = New-Font 10 $true
+    $b.Location = New-Object System.Drawing.Point $x, $y
+    $b.Size = New-Object System.Drawing.Size $w, $h
+    if ($style -eq 'play') {
+        $b.BackColor = $pink
+        $b.ForeColor = [System.Drawing.Color]::White
+    } elseif ($style -eq 'gold') {
+        $b.BackColor = $gold
+        $b.ForeColor = $ink
+    } else {
+        $b.BackColor = $raised
+        $b.ForeColor = $textColor
+    }
+    Set-Round $b 12
+    $b.Tag = @{ Base = $b.BackColor; Style = $style }
+    $b.Add_MouseEnter({
+        if ($this.Tag.Style -eq 'play') { $this.BackColor = $pinkHot }
+        elseif ($this.Tag.Style -eq 'gold') { $this.BackColor = $goldHot }
+        else { $this.BackColor = $raisedHot }
+    })
+    $b.Add_MouseLeave({ $this.BackColor = $this.Tag.Base })
+    $parent.Controls.Add($b)
+    return $b
+}
+
+# A framed picture panel: the cover art in the side rail.
+function New-ArtPanel($parent, [int]$x, [int]$y, [int]$w, [int]$h, [string]$name, [int]$radius = 10) {
+    $p = New-Object System.Windows.Forms.Panel
+    $p.Location = New-Object System.Drawing.Point $x, $y
+    $p.Size = New-Object System.Drawing.Size $w, $h
+    $p.BackColor = $parent.BackColor
+    $p.Tag = @{ Name = $name; Radius = $radius }
+    $p.Add_Paint({
+        param($s, $e)
+        $g = $e.Graphics
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        if (Draw-ArtRounded $g ([string]$s.Tag.Name) 0 0 $s.Width $s.Height ([int]$s.Tag.Radius)) {
+            $edge = New-RoundPath ([single]0.5) ([single]0.5) ([single]($s.Width - 1.5)) ([single]($s.Height - 1.5)) ([single]$s.Tag.Radius)
+            $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(80, 255, 255, 255)), 1
+            $g.DrawPath($pen, $edge)
+            $pen.Dispose()
+            $edge.Dispose()
+        }
+    })
+    $parent.Controls.Add($p)
+    return $p
+}
+
+# An official controller on a light product tile, with its family name underneath.
+function New-OfficialPadTile($parent, [int]$x, [int]$y, [int]$w, [string]$name, [string]$caption) {
+    $p = New-Object System.Windows.Forms.Panel
+    $p.Location = New-Object System.Drawing.Point $x, $y
+    $p.Size = New-Object System.Drawing.Size $w, 72
+    $p.BackColor = $parent.BackColor
+    $p.Tag = @{ Name = $name; Caption = $caption }
+    $p.Add_Paint({
+        param($s, $e)
+        $g = $e.Graphics
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $gp = New-RoundPath 0 0 ([single]$s.Width) ([single]54) 10
+        $light = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(238, 241, 247))
+        $g.FillPath($light, $gp)
+        $light.Dispose()
+        $state = $g.Save()
+        $g.SetClip($gp)
+        $null = Draw-Art $g ([string]$s.Tag.Name) 4 3 ([int]($s.Width - 8)) 48
+        $g.Restore($state)
+        $gp.Dispose()
+        $f = New-Font 7.5 $true
+        $sf = New-Object System.Drawing.StringFormat
+        $sf.Alignment = 'Center'
+        $sf.LineAlignment = 'Center'
+        $br = New-Object System.Drawing.SolidBrush $muted
+        $g.DrawString([string]$s.Tag.Caption, $f, $br, (New-Object System.Drawing.RectangleF 0, 56, $s.Width, 15), $sf)
+        $br.Dispose()
+        $sf.Dispose()
+        $f.Dispose()
+    })
+    $parent.Controls.Add($p)
+    return $p
+}
+
+Load-Art
+
 # ---------------------------------------------------------------- the window
+
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "Kirby's Return to Dream Land Deluxe - setup"
-$form.ClientSize = New-Object System.Drawing.Size(660, 420)
+$form.Text = "Kirby's Return to Dream Land Deluxe"
+$form.ClientSize = New-Object System.Drawing.Size(900, 560)
 $form.StartPosition = 'CenterScreen'
-$form.FormBorderStyle = 'FixedDialog'
+$form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
-$form.BackColor = [System.Drawing.Color]::FromArgb(250, 250, 252)
-$form.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+$form.BackColor = $ink
+$form.Font = New-Font 10
+$form.KeyPreview = $true
+# The game's own Kirby icon as the window and taskbar icon when the art came with us.
+try {
+    $iconArt = Get-Art 'kirby-icon.png'
+    if ($iconArt) { $form.Icon = [System.Drawing.Icon]::FromHandle($iconArt.GetHicon()) }
+} catch {}
 
-$head = New-Object System.Windows.Forms.Label
-$head.Text = "Kirby's Return to Dream Land Deluxe"
-$head.Font = New-Object System.Drawing.Font('Segoe UI', 17, [System.Drawing.FontStyle]::Bold)
-$head.Location = New-Object System.Drawing.Point(24, 16)
-$head.Size = New-Object System.Drawing.Size(612, 36)
-$form.Controls.Add($head)
+# ----- side rail
+$sidebar = New-Object System.Windows.Forms.Panel
+$sidebar.Dock = 'Left'
+$sidebar.Width = 170
+$sidebar.BackColor = $railColor
+$sidebar.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    # A few star dots, like the game's own starry sky.
+    $stars = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(70, 190, 210, 255))
+    $spots = @(@(12, 250), @(152, 274), @(28, 452), @(140, 476), @(96, 20), @(156, 62), @(20, 102), @(148, 146))
+    foreach ($sp in $spots) { $g.FillEllipse($stars, [int]$sp[0], [int]$sp[1], 3, 3) }
+    $stars.Dispose()
+    $brush = New-Object System.Drawing.SolidBrush $pink
+    $gp = New-RoundPath 18 18 44 44 13
+    $g.FillPath($brush, $gp)
+    $brush.Dispose()
+    $gp.Dispose()
+    if (-not (Draw-Art $g 'kirby-icon.png' 21 20 38 40)) {
+        $f = New-Font 15 $true
+        $sf = New-Object System.Drawing.StringFormat
+        $sf.Alignment = 'Center'
+        $sf.LineAlignment = 'Center'
+        $tf = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
+        $g.DrawString('K', $f, $tf, (New-Object System.Drawing.RectangleF 18, 18, 44, 44), $sf)
+        $tf.Dispose()
+        $sf.Dispose()
+        $f.Dispose()
+    }
+    $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(36, 44, 100)), 1
+    $g.DrawLine($pen, 20, 494, 150, 494)
+    $pen.Dispose()
+})
+$form.Controls.Add($sidebar)
+[void](New-Label $sidebar 68 24 'KIRBY RTDL' 9.5 $true $textColor)
+[void](New-Label $sidebar 68 42 'Deluxe PC port' 7.5 $false $muted)
 
-$sub = New-Object System.Windows.Forms.Label
-$sub.Text = 'Setup does everything by itself: it gets the game files, builds the game code, then you play.'
-$sub.ForeColor = [System.Drawing.Color]::FromArgb(90, 90, 100)
-$sub.Location = New-Object System.Drawing.Point(26, 54)
-$sub.Size = New-Object System.Drawing.Size(612, 24)
-$form.Controls.Add($sub)
+$script:navButtons = @{}
+$navItems = @(
+    @{ Key = 'play'; Label = 'PLAY' },
+    @{ Key = 'controls'; Label = 'CONTROLS' }
+)
+$navY = 88
+foreach ($item in $navItems) {
+    $nb = New-Object System.Windows.Forms.Button
+    $nb.Text = $item.Label
+    $nb.Tag = $item.Key
+    $nb.TextAlign = 'MiddleLeft'
+    $nb.FlatStyle = 'Flat'
+    $nb.FlatAppearance.BorderSize = 0
+    $nb.Font = New-Font 10 $true
+    $nb.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $nb.Location = New-Object System.Drawing.Point 14, $navY
+    $nb.Size = New-Object System.Drawing.Size 142, 44
+    $nb.BackColor = $sidebar.BackColor
+    $nb.ForeColor = $muted
+    $nb.Padding = New-Object System.Windows.Forms.Padding -ArgumentList 14, 0, 0, 0
+    $nb.Add_Click({ Show-Page ([string]$this.Tag) })
+    $sidebar.Controls.Add($nb)
+    $script:navButtons[$item.Key] = $nb
+    $navY += 50
+}
+# Nintendo's own cover art in the rail.
+[void](New-ArtPanel $sidebar 16 200 138 224 'kirby-cover.jpg' 12)
+[void](New-Label $sidebar 20 508 'No game data inside.' 8 $false ([System.Drawing.Color]::FromArgb(130, 146, 208)))
+[void](New-Label $sidebar 20 524 'Native PC port' 8 $true ([System.Drawing.Color]::FromArgb(130, 146, 208)))
 
-$stepLabel = New-Object System.Windows.Forms.Label
-$stepLabel.Text = 'Checking your PC...'
-$stepLabel.Font = New-Object System.Drawing.Font('Segoe UI', 12, [System.Drawing.FontStyle]::Bold)
-$stepLabel.Location = New-Object System.Drawing.Point(24, 96)
-$stepLabel.Size = New-Object System.Drawing.Size(612, 30)
-$form.Controls.Add($stepLabel)
+# ----- pages container
+$pages = New-Object System.Windows.Forms.Panel
+$pages.Location = New-Object System.Drawing.Point 178, 10
+$pages.Size = New-Object System.Drawing.Size 712, 540
+$pages.BackColor = $ink
+$form.Controls.Add($pages)
 
+$pagePanels = @{}
+foreach ($name in @('play', 'controls')) {
+    $p = New-Object System.Windows.Forms.Panel
+    $p.Location = New-Object System.Drawing.Point 0, 0
+    $p.Size = New-Object System.Drawing.Size 712, 540
+    $p.BackColor = $ink
+    $p.Visible = $false
+    $pages.Controls.Add($p)
+    $pagePanels[$name] = $p
+}
+
+# ================================================================== PLAY page
+$playPage = $pagePanels['play']
+
+$hero = New-Object System.Windows.Forms.Panel
+$hero.Location = New-Object System.Drawing.Point 0, 0
+$hero.Size = New-Object System.Drawing.Size 712, 168
+$hero.BackColor = $panelColor
+$hero.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $rect = New-Object System.Drawing.Rectangle 0, 0, $s.Width, $s.Height
+    $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect, ([System.Drawing.Color]::FromArgb(42, 54, 140)), ([System.Drawing.Color]::FromArgb(16, 20, 62)), 14
+    $gp = New-RoundPath 0 0 ([single]$s.Width) ([single]$s.Height) 18
+    $g.FillPath($brush, $gp)
+    $brush.Dispose()
+    $ring = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(34, 255, 201, 64)), 20
+    $g.DrawEllipse($ring, ($s.Width - 340), -250, 600, 600)
+    $ring.Dispose()
+    # The official key art banner on the right, the official logo on the left.
+    $banner = Get-ArtFit 'kirby-banner.png' 468 10 234 148
+    if ($banner) {
+        $null = Draw-ArtRounded $g 'kirby-banner.png' 468 10 234 148 12
+        $edge = New-RoundPath ([single]($banner.X + 0.5)) ([single]($banner.Y + 0.5)) ([single]($banner.W - 1)) ([single]($banner.H - 1)) 12
+        $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(90, 255, 255, 255)), 1
+        $g.DrawPath($pen, $edge)
+        $pen.Dispose()
+        $edge.Dispose()
+    }
+    $fName = New-Font 12 $true
+    $fTag = New-Font 8.5 $true
+    $fSub = New-Font 8.5
+    $white = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
+    $goldBrush = New-Object System.Drawing.SolidBrush $gold
+    $softBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(210, 220, 255))
+    if (Draw-Art $g 'kirby-logo.png' 18 8 238 152) {
+        $g.DrawString('Native PC port', $fName, $white, 276, 44)
+        $g.DrawString('Windows - Vulkan - 60 fps', $fTag, $goldBrush, 276, 72)
+        $g.DrawString("Built from your own game files.`nNo game data inside.", $fSub, $softBrush, 276, 96)
+    } else {
+        $g.DrawString("Kirby's Return to Dream Land", $fName, $white, 24, 40)
+        $g.DrawString('Deluxe - native PC port', $fTag, $goldBrush, 26, 70)
+    }
+    $white.Dispose()
+    $goldBrush.Dispose()
+    $softBrush.Dispose()
+    $fName.Dispose()
+    $fTag.Dispose()
+    $fSub.Dispose()
+})
+$playPage.Controls.Add($hero)
+
+$setupCard = New-Card $playPage 0 178 712 240 'Setup' 'It gets the game files, unpacks them and builds the game code - no questions asked.'
+
+$stepLabel = New-Label $setupCard 18 60 'Checking your PC...' 11.5 $true $gold
 $detailLabel = New-Object System.Windows.Forms.Label
 $detailLabel.Text = ''
-$detailLabel.ForeColor = [System.Drawing.Color]::FromArgb(60, 60, 70)
-$detailLabel.Location = New-Object System.Drawing.Point(26, 128)
-$detailLabel.Size = New-Object System.Drawing.Size(612, 44)
-$form.Controls.Add($detailLabel)
+$detailLabel.ForeColor = $soft
+$detailLabel.BackColor = $panelColor
+$detailLabel.Font = New-Font 8.5
+$detailLabel.Location = New-Object System.Drawing.Point 18, 88
+$detailLabel.Size = New-Object System.Drawing.Size 676, 36
+$setupCard.Controls.Add($detailLabel)
 
-$bar = New-Object System.Windows.Forms.ProgressBar
-$bar.Location = New-Object System.Drawing.Point(26, 178)
-$bar.Size = New-Object System.Drawing.Size(608, 22)
-$bar.Style = 'Continuous'
-$bar.Minimum = 0
-$bar.Maximum = 1000
-$form.Controls.Add($bar)
+$script:barFrac = 0.0
+$bar = New-Object System.Windows.Forms.Panel
+$bar.Location = New-Object System.Drawing.Point 18, 128
+$bar.Size = New-Object System.Drawing.Size 676, 18
+$bar.BackColor = $panelColor
+$bar.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $track = New-RoundPath 0 0 ([single]$s.Width) ([single]$s.Height) 9
+    $bg = New-Object System.Drawing.SolidBrush $raised
+    $g.FillPath($bg, $track)
+    $bg.Dispose()
+    $frac = [double]$script:barFrac
+    if ($frac -gt 0.001) {
+        $w = [single]([Math]::Max(18, $s.Width * $frac))
+        $fill = New-RoundPath 0 0 $w ([single]$s.Height) 9
+        $rect = New-Object System.Drawing.Rectangle 0, 0, ([int]$w), $s.Height
+        $grad = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect, $pink, $gold, 0
+        $g.FillPath($grad, $fill)
+        $grad.Dispose()
+        $fill.Dispose()
+    }
+    $track.Dispose()
+})
+$setupCard.Controls.Add($bar)
 
-$timeLabel = New-Object System.Windows.Forms.Label
-$timeLabel.Text = ''
-$timeLabel.ForeColor = [System.Drawing.Color]::FromArgb(90, 90, 100)
-$timeLabel.Location = New-Object System.Drawing.Point(26, 204)
-$timeLabel.Size = New-Object System.Drawing.Size(608, 22)
-$form.Controls.Add($timeLabel)
-
-$goodLabel = New-Object System.Windows.Forms.Label
-$goodLabel.Text = ''
-$goodLabel.ForeColor = [System.Drawing.Color]::FromArgb(20, 120, 60)
-$goodLabel.Font = New-Object System.Drawing.Font('Segoe UI', 10.5, [System.Drawing.FontStyle]::Bold)
-$goodLabel.Location = New-Object System.Drawing.Point(26, 236)
-$goodLabel.Size = New-Object System.Drawing.Size(608, 24)
-$form.Controls.Add($goodLabel)
-
+$timeLabel = New-Label $setupCard 18 152 '' 8.5 $false $muted
+$goodLabel = New-Label $setupCard 18 174 '' 9.5 $true $green
 $badLabel = New-Object System.Windows.Forms.Label
 $badLabel.Text = ''
-$badLabel.ForeColor = [System.Drawing.Color]::FromArgb(170, 40, 30)
-$badLabel.Location = New-Object System.Drawing.Point(26, 260)
-$badLabel.Size = New-Object System.Drawing.Size(608, 56)
-$form.Controls.Add($badLabel)
+$badLabel.ForeColor = $badColor
+$badLabel.BackColor = $panelColor
+$badLabel.Font = New-Font 8.5
+$badLabel.Location = New-Object System.Drawing.Point 18, 196
+$badLabel.Size = New-Object System.Drawing.Size 676, 36
+$setupCard.Controls.Add($badLabel)
 
-$playBtn = New-Object System.Windows.Forms.Button
-$playBtn.Text = 'Play'
-$playBtn.Font = New-Object System.Drawing.Font('Segoe UI', 14, [System.Drawing.FontStyle]::Bold)
-$playBtn.Location = New-Object System.Drawing.Point(26, 330)
-$playBtn.Size = New-Object System.Drawing.Size(300, 60)
-$playBtn.BackColor = [System.Drawing.Color]::FromArgb(255, 205, 60)
-$playBtn.FlatStyle = 'Flat'
-$playBtn.Enabled = $false
-$form.Controls.Add($playBtn)
+$playBtn = New-FlatButton $playPage 0 428 280 58 'Play' 'play'
+$playBtn.Font = New-Font 13 $true
+$setupBtn = New-FlatButton $playPage 290 432 140 50 'Set it up' 'gold'
+$folderBtn = New-FlatButton $playPage 440 432 130 50 'Open folder' 'ghost'
+$closeBtn = New-FlatButton $playPage 582 432 130 50 'Close' 'ghost'
+[void](New-Label $playPage 2 498 'Enter - play    F1 in game - settings    Esc - close this window' 8.5 $false $muted)
 
-$setupBtn = New-Object System.Windows.Forms.Button
-$setupBtn.Text = 'Set it up'
-$setupBtn.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
-$setupBtn.Location = New-Object System.Drawing.Point(338, 330)
-$setupBtn.Size = New-Object System.Drawing.Size(146, 60)
-$form.Controls.Add($setupBtn)
+# ================================================================== CONTROLS page
+$ctlPage = $pagePanels['controls']
+[void](New-Label $ctlPage 0 2 'Controls' 20 $true $textColor)
+[void](New-Label $ctlPage 0 38 'Every input has a keyboard key and a controller button - F1 in the game opens the settings to change any of them.' 9 $false $muted)
 
-$folderBtn = New-Object System.Windows.Forms.Button
-$folderBtn.Text = 'Open folder'
-$folderBtn.Location = New-Object System.Drawing.Point(494, 330)
-$folderBtn.Size = New-Object System.Drawing.Size(140, 60)
-$form.Controls.Add($folderBtn)
+$keyRows = @(
+    @{ In = 'A'; Key = 'K' },
+    @{ In = 'B'; Key = 'J' },
+    @{ In = 'X'; Key = 'L' },
+    @{ In = 'Y'; Key = 'I' },
+    @{ In = 'L / R'; Key = 'Q / E' },
+    @{ In = 'ZL / ZR'; Key = '1 / 3' },
+    @{ In = '+ / -'; Key = 'Enter / Backspace' },
+    @{ In = 'Left stick'; Key = 'W A S D' },
+    @{ In = 'D-pad'; Key = 'Arrow keys' },
+    @{ In = 'Stick clicks'; Key = 'F / Numpad 0' },
+    @{ In = 'Right stick'; Key = 'Numpad 8 / 4 / 5 / 6' }
+)
+
+$keysCard = New-Card $ctlPage 0 70 340 466 'Keyboard' 'Defaults - all of them change in game'
+$rowY = 66
+foreach ($row in $keyRows) {
+    $rp = New-Object System.Windows.Forms.Panel
+    $rp.Location = New-Object System.Drawing.Point 14, $rowY
+    $rp.Size = New-Object System.Drawing.Size 312, 28
+    $rp.BackColor = $raised
+    Set-Round $rp 8
+    $keysCard.Controls.Add($rp)
+    $lbl = New-Object System.Windows.Forms.Label
+    $lbl.Text = $row.In
+    $lbl.AutoSize = $true
+    $lbl.Font = New-Font 9 $true
+    $lbl.ForeColor = $textColor
+    $lbl.BackColor = $raised
+    $lbl.Location = New-Object System.Drawing.Point 10, 4
+    $rp.Controls.Add($lbl)
+    $cap = New-Object System.Windows.Forms.Label
+    $cap.Text = $row.Key
+    $cap.AutoSize = $false
+    $cap.Size = New-Object System.Drawing.Size 186, 22
+    $cap.Font = New-Font 8.5 $true
+    $cap.ForeColor = $textColor
+    $cap.BackColor = $chipColor
+    $cap.TextAlign = 'MiddleRight'
+    $cap.Location = New-Object System.Drawing.Point 118, 3
+    Set-Round $cap 7
+    $rp.Controls.Add($cap)
+    $rowY += 31
+}
+$keyNote = New-Label $keysCard 16 412 'In game: F1 or Esc opens the menu, F11 switches full screen, F9 takes a frame dump.' 8.5 $false $muted
+$keyNote.MaximumSize = New-Object System.Drawing.Size 308, 0
+
+$padCard = New-Card $ctlPage 352 70 360 466 'Controllers' 'Xbox, PlayStation and Switch pads all work - buttons map by position.'
+[void](New-OfficialPadTile $padCard 16 64 100 'pad-xbox.png' 'Xbox')
+[void](New-OfficialPadTile $padCard 124 64 100 'pad-playstation.png' 'PlayStation')
+[void](New-OfficialPadTile $padCard 232 64 100 'pad-switch.png' 'Switch')
+$padNotes = @(
+    'Switch layout: A (east) = A, B (south) = B, X (north) = X, Y (west) = Y.',
+    'Xbox / PlayStation pads: turn on Confirm button (F1 - Controls) so A sits on the pad''s bottom button.',
+    'L / R shoulders, ZL / ZR triggers, + / - Start / Back, L3 / R3 stick clicks.',
+    'The menu opens with Home, or Back + Start together.',
+    'Remap: F1 in game, or larecomp.ini next to the exe (bind_key_ / bind_pad_).'
+) -join [Environment]::NewLine
+$padText = New-Label $padCard 16 150 $padNotes 8.5 $false $soft
+$padText.MaximumSize = New-Object System.Drawing.Size 328, 0
+
+$artPanel = New-Object System.Windows.Forms.Panel
+$artPanel.Location = New-Object System.Drawing.Point 16, 300
+$artPanel.Size = New-Object System.Drawing.Size 328, 152
+$artPanel.BackColor = $panelColor
+$artPanel.Add_Paint({
+    param($s, $e)
+    $g = $e.Graphics
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $null = Draw-Art $g 'kirby-art.png' 0 0 $s.Width $s.Height
+})
+$padCard.Controls.Add($artPanel)
+
+# ---------------------------------------------------------------- pages and live state
+
+function Show-Page([string]$name) {
+    if (-not $pagePanels.ContainsKey($name)) { $name = 'play' }
+    foreach ($k in $pagePanels.Keys) { $pagePanels[$k].Visible = ($k -eq $name) }
+    foreach ($k in $script:navButtons.Keys) {
+        $b = $script:navButtons[$k]
+        if ($k -eq $name) {
+            $b.BackColor = $raised
+            $b.ForeColor = [System.Drawing.Color]::White
+        } else {
+            $b.BackColor = $sidebar.BackColor
+            $b.ForeColor = $muted
+        }
+    }
+}
 
 function Set-Step([string]$step, [string]$detail) {
     $stepLabel.Text = $step
@@ -169,7 +625,8 @@ function Set-Step([string]$step, [string]$detail) {
 function Set-Progress([double]$frac, [string]$left) {
     if ($frac -lt 0) { $frac = 0 }
     if ($frac -gt 1) { $frac = 1 }
-    $bar.Value = [int]($frac * 1000)
+    $script:barFrac = $frac
+    $bar.Invalidate()
     $timeLabel.Text = $left
     $form.Refresh()
 }
@@ -346,7 +803,7 @@ function Invoke-Setup {
             Pump
             [void][System.IO.Directory]::CreateDirectory($game)
             for ($i = 0; $i -lt $parts.Count; $i++) {
-                Set-Step ('Step 1 of 2 - downloading part {0} of {1}' -f ($i + 1), $parts.Count) 'The blue bar moves as the bytes arrive; the line under it says how fast and how long is left.'
+                Set-Step ('Step 1 of 2 - downloading part {0} of {1}' -f ($i + 1), $parts.Count) 'The bar moves as the bytes arrive; the line under it says how fast and how long is left.'
                 Pump
                 [void](Get-Part $i)
             }
@@ -416,6 +873,8 @@ function Start-Game {
 $setupBtn.Add_Click({ Invoke-Setup })
 $playBtn.Add_Click({ Start-Game })
 $folderBtn.Add_Click({ Start-Process explorer.exe $here })
+$closeBtn.Add_Click({ $form.Close() })
+$form.CancelButton = $closeBtn
 
 # What the window says when it opens: where things stand right now.
 if ((Test-GameFiles $game) -and (Test-Built)) {
@@ -435,5 +894,34 @@ if ((Test-GameFiles $game) -and (Test-Built)) {
     $setupBtn.Text = 'Set it up'
 }
 
+Show-Page 'play'
+if ($SelfTest -and $Page -eq 'controls') { Show-Page 'controls' }
+
+# The selftest: save what the window really shows, write the numbers beside it, close without
+# running a setup (CI's launcher check uses this).
+$script:selfTestFailed = $false
+$form.Add_Shown({
+    if ($SelfTest) {
+        try {
+            $form.Refresh()
+            $bmp = New-Object System.Drawing.Bitmap -ArgumentList $form.Width, $form.Height
+            $form.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle -ArgumentList 0, 0, $form.Width, $form.Height))
+            if ($Shot) { $bmp.Save($Shot, [System.Drawing.Imaging.ImageFormat]::Png) }
+            $bmp.Dispose()
+            $loaded = @($artNames | Where-Object { $script:art[$_] }).Count
+            $summary = "selftest: ok page={0} size={1}x{2} art={3} keys={4} step={5}" -f $Page, $form.Width, $form.Height, $loaded, $keyRows.Count, $stepLabel.Text
+            if ($Shot) { Set-Content -LiteralPath ($Shot + '.txt') -Value $summary -Encoding ASCII }
+            Write-Output $summary
+        } catch {
+            $script:selfTestFailed = $true
+            $failure = "selftest: fail " + $_.Exception.Message
+            if ($Shot) { Set-Content -LiteralPath ($Shot + '.txt') -Value $failure -Encoding ASCII }
+            Write-Output $failure
+        }
+        $form.Close()
+    }
+})
+
 if ($NoWindow) { Invoke-Setup; exit 0 }
 [void]$form.ShowDialog()
+if ($SelfTest -and $script:selfTestFailed) { exit 1 }

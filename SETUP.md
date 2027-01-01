@@ -50,7 +50,9 @@ You now have in `C:\KirbyPC`: `lasrecomp.exe`, **`Play.bat`**, **`Setup.bat`**, 
 
 ## Step 2 — Double-click `Play.bat` (the window does the rest)
 
-The window is the whole setup. What it does, in order, with the bar moving for each:
+The window is the whole setup, with the game's own key art and cover beside it. Its **CONTROLS**
+page lists the keyboard keys and shows the official Xbox, PlayStation and Switch controller pictures.
+What it does, in order, with the bar moving for each:
 
 | It shows | What it is doing | How long |
 |---|---|---|

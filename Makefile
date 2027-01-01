@@ -429,6 +429,7 @@ dist:
 	cp README.md LICENSE THIRD-PARTY-NOTICES.txt "$(DIST)/"  # (the bundled components' licence texts: tools/notices.py)
 	cp SETUP.md "$(DIST)/"  # (the beginner's guide: setup, game files, the first build, Play)
 	cp tools/Play.bat tools/Setup.bat tools/KirbySetup.ps1 "$(DIST)/"  # (double-click: the one-window setup and launcher)
+	cp -R tools/assets "$(DIST)/assets"  # (official Kirby art and controller pictures the window draws)
 	cp tools/recomplauncher.json "$(DIST)/"  # (launchers read it next to the program: docs/debug-hooks.md "Command line")
 	PATH="$(CURDIR)/build/deps-win/bin:$$PATH" ldd $(WIN_B)/lasrecomp.exe | awk '(/ucrt64/ || /clangarm64/ || /deps-win/) && !/vulkan-1/ {print $$3}' | sort -u | \
 	    xargs -I{} cp -u {} "$(DIST)/"

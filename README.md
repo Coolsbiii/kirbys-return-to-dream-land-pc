@@ -36,4 +36,6 @@ MSYS2 UCRT64 (`tools/setup_windows.ps1`), then from this folder: `make`, `make d
 
 MIT (see `LICENSE`). Based on LAS Recomp by peiikai and Dreamstar Recomp by pixelnorth. Third-party components and
 their licences: `THIRD-PARTY-NOTICES.txt`. Kirby is a trademark of Nintendo / HAL Laboratory; this project is not
-affiliated with or endorsed by them.
+affiliated with or endorsed by them. Launcher art: Nintendo's official Kirby's Return to Dream Land Deluxe logo,
+key artwork, cover art, Kirby artwork and ability icon, and official Xbox, PlayStation and Switch controller
+renders, shown in the launcher to identify the game and the supported controllers.
