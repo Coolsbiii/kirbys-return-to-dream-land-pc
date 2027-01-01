@@ -460,6 +460,10 @@ std::vector<std::string> Gen::emit_function(uint64_t entry, uint64_t end, const 
         return out;
     }
     out.push_back("    FN_ENTER(" + gaddr(entry) + ");");
+    // rt_dispatch called this function for an address inside it (an indirect call to an interior label, which the
+    // all-labels switch below knows): jump straight to it instead of running the entry again (dispatch.c).
+    if (!tables.empty())
+        out.push_back("    if (c->pc != " + gaddr(entry) + ") goto L_dispatch;");
     std::vector<std::shared_ptr<AsmInsn>> batch;  // (kept alive here: each lifted Insn is a temporary)
     auto &refs = m.impl->refs;
     auto emit_batch = [&] {

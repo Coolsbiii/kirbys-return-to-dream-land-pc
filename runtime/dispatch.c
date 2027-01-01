@@ -173,6 +173,19 @@ __attribute__((noinline)) static GuestFn dispatch_slow(Cpu *c) {
         if (overrides[i].addr == pc) return overrides[i].fn;
     GuestFn f = dispatch_lookup(pc);
     if (!f) {
+        // An address inside a function (an indirect call to a label the function's own all-labels switch knows):
+        // call the function that holds it; its "if (c->pc != entry) goto L_dispatch" picks the instruction.
+        for (int t = 0; t < ntables; t++) {
+            FnTable *ft = &tables[t];
+            if (pc < ft->lo || pc > ft->hi) continue;
+            uint64_t lo = 0, hi = ft->count;
+            while (lo < hi) {
+                uint64_t mid = (lo + hi) / 2;
+                if (ft->addrs[mid] <= pc) lo = mid + 1;
+                else hi = mid;
+            }
+            if (lo > 0) return ft->fns[lo - 1];
+        }
         uint64_t off;
         const char *s = loader_symbol_at(c->x[30], &off);
         uint64_t poff = 0;
