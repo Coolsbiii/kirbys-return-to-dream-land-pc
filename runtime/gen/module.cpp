@@ -177,7 +177,10 @@ std::vector<uint64_t> Gen::boundaries() {
     // reached by an indirect call (rt_dispatch), which has no other way to know them: sdk's vfprintf calls
     // 0x700457c59c (inside itself) that way.
     const auto &img = m.nso.image;
-    for (size_t off = 0; off + 8 <= img.size(); off += 8) {
+    // (step 4: a literal pool is 8-byte aligned to its section, which need not be 8-byte aligned in the image, so
+    // the pointers inside text can sit at either half of an image-aligned 8-byte word; every 4-aligned offset is
+    // read as a pointer candidate)
+    for (size_t off = 0; off + 8 <= img.size(); off += 4) {
         uint64_t v;
         memcpy(&v, img.data() + off, 8);
         if (v >= b && m.in_text(v)) starts.insert(v);
