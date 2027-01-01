@@ -17,9 +17,9 @@ with `exefs` and `romfs` in it), wait for the build, press Play.
 
 ## Controls
 
-The keyboard and the pad use the same bindings as the rest of the recomp stack (honestly: this port's
-bindings are the LAS Recomp ones until `docs/CONTROLS-PC.md` lands). Open the in-game menu with **F1** to see
-and change every binding, the video and sound settings, the resolution, and to reset them.
+Keyboard and controller, the whole list with the defaults: [docs/CONTROLS-PC.md](docs/CONTROLS-PC.md). Open the
+in-game menu with **F1** to see and change every binding, the video and sound settings, the resolution, and to
+reset them.
 
 ## Where things live
 
@@ -29,6 +29,8 @@ and change every binding, the video and sound settings, the resolution, and to r
 
 ## What is not confirmed yet
 
-- A full playthrough.
+- A full playthrough (the game code is still being brought up past its first screens).
 - The 60 fps / frame-rate options and ultrawide on this title.
 - Any pad beyond a standard XInput one.
+- Anything on an AMD card: `docs/AMD-7900GRE.md` has the rows to fill in on the RX 7900 GRE once the first run
+  on it is made.

@@ -57,11 +57,26 @@ functions.
 2. `nn::init::Start` was not found by its exact mangled name; the boot looks it up by symbol, then by substring.
 3. sdk's `vfprintf` calls an address inside itself (`0x700457c59c`) through a register, so no branch named it and
    `rt_dispatch` found no function there. The generator now treats every aligned 64-bit word of the module's image
-   that lands in its text as a function start (literal pools sit inside the text).
+   that lands in its text as a function start (literal pools sit inside the text), and two more such addresses are
+   pinned as hints by build ID (`k_fn_hints[]` in `runtime/gen/module.cpp`).
+4. A `br` through a loaded pointer table can land between two function starts. `rt_dispatch` now falls back to the
+   function that holds the address, and only enters it at an interior label when that function was generated with
+   the all-labels switch (`<name>_fn_all[]`, next to `<name>_fn_addrs[]`/`_fn_ptrs[]`; `GAMELIB_ABI 3`). Functions
+   without the switch re-ran from their entry and recursed to death (`a31830f`), hence the per-function flag.
+
+## The modules
+
+`exefs` holds `main`, `main.npdm`, `rtld`, `sdk` and `subsdk0`. The runtime loads `main` (`0x7000000000`),
+`sdk` (`0x7004000000`) and `subsdk0` (`0x7008000000`) and lifts their functions; `rtld` (7 KB, the dynamic
+linker) is not loaded or recompiled — nothing in this title has called into it so far.
 
 ## Status
 
-The Linux CI lane builds the app, generates the game code from the dump and boots it headless (Xvfb + lavapipe);
-the Windows lane publishes `kirby-rtdl-pc-setup-<version>.zip` (the app + LGPL FFmpeg + zig; no game data) on the
-`latest` release. A shot of the game's own title screen is still the next milestone — see the playtest release's
-`report.txt`.
+The Linux CI lane builds the app, generates the game code from the dump and boots it headless (Xvfb + lavapipe)
+through `scripts/playtest/playtest.sh`, which drives the scripted input, takes a filmstrip of shots and writes
+`report.txt` (version line, shots, frame rate, last lines) to the `playtest` release. The Windows lane publishes
+`kirby-rtdl-pc-setup-<version>.zip` (the app + LGPL FFmpeg + zig, plus `Play.bat` / `Setup.bat` / `KirbySetup.ps1`
+and `SETUP.md` from `tools/`; no game data) on the `latest` release.
+
+A shot of the game's own title screen is still the next milestone — see the playtest release's `report.txt` for
+the last stop.

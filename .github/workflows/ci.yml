@@ -119,30 +119,10 @@ jobs:
         timeout-minutes: 40
         run: |
           export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
-          mkdir -p build/out build/testdata build/testsave
-          set +e
-          ( LARECOMP_NO_AUDIO=1 LARECOMP_NO_MOVIE_AUDIO=1 LARECOMP_NO_UPDATE_CHECK=1 LARECOMP_HIDDEN=1 \
-            LARECOMP_DATA_ROOT="$PWD/build/testdata" LARECOMP_SAVE_DIR="$PWD/build/testsave" \
-            LARECOMP_NO_LAUNCHER=1 \
-            LARECOMP_INPUT="300:A:6,520:A:6,900:A:6,1300:A:6,1900:A:6,2600:A:6,3400:A:6,4300:A:6,5400:A:6,6600:A:6" \
-            LARECOMP_WINDOW_SHOT=4000 LARECOMP_SHOT_PATH="$PWD/build/out/title.png" LARECOMP_EXIT_AFTER_SHOT=1 \
-              timeout -k 10 900s xvfb-run -a -s "-screen 0 1280x720x24" ./build/lasrecomp extracted \
-              > build/out/stdout.log 2>&1 ) &
-          pid=$!
-          # a FATAL (or a crash line) ends it: no need to sit out the timeout
-          for i in $(seq 1 900); do
-            kill -0 $pid 2>/dev/null || break
-            if [ -f build/testdata/lasrecomp.log ] && grep -qaE 'FATAL|\*\*\* ' build/testdata/lasrecomp.log; then
-              sleep 5; kill $pid 2>/dev/null; break
-            fi
-            sleep 1
-          done
-          wait $pid; echo "exit=$?" | tee build/out/status.txt
-          # the app writes its own log into the data folder (runtime/paths.c)
-          cp -f build/testdata/lasrecomp.log build/out/boot.log 2>/dev/null || true
+          PLAYTEST_XVFB=1 EXE=build/lasrecomp bash scripts/playtest/playtest.sh extracted build/out || true
+          cat build/out/status.txt 2>/dev/null || true
           ls -l build/out || true
-          echo "--- log tail"; tail -60 build/out/boot.log || true
-          echo "--- log lines"; wc -l build/out/boot.log || true
+          echo "--- log tail"; tail -60 build/out/run.log || true
 
       - name: Missing function diagnostic
         if: always()
@@ -164,7 +144,7 @@ jobs:
         run: |
           mkdir -p build/playtest
           cp -f build/out/*.png build/playtest/ 2>/dev/null || true
-          cp -f build/out/boot.log build/playtest/run.log 2>/dev/null || true
+          cp -f build/out/run.log build/playtest/run.log 2>/dev/null || true
           cp -f build/census.md build/playtest/census.md 2>/dev/null || true
           cp -f build/diag.txt build/playtest/diag.txt 2>/dev/null || true
           {
@@ -172,11 +152,8 @@ jobs:
             echo "commit: $GITHUB_SHA"
             echo "-- census"
             cat build/census.md 2>/dev/null || true
-            echo "-- boot"
-            cat build/out/status.txt 2>/dev/null || true
-            grep -aE '\[game\] version|\[gamelib\]|^loaded |^relocated|FATAL|\*\*\* |\[hle\] UNIMPLEMENTED|\[ipc\]' build/out/boot.log 2>/dev/null | head -60 || true
-            echo "-- last lines"
-            tail -30 build/out/boot.log 2>/dev/null || true
+            echo "-- play test"
+            cat build/out/report.txt 2>/dev/null || cat build/out/status.txt 2>/dev/null || true
             echo "-- diag"
             cat build/diag.txt 2>/dev/null || true
           } > build/playtest/report.txt
