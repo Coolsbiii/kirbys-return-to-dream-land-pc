@@ -280,6 +280,15 @@ void rt_fatal_trace(void) {
         for (int i = 0; i < 31; i += 4)
             fprintf(stderr, "  x%-2d %016llx  x%-2d %016llx  x%-2d %016llx  x%-2d %016llx\n", i, c->x[i], i + 1,
                     c->x[i + 1], i + 2, c->x[i + 2], i + 3, c->x[i + 3]);
+        // any register pointing at printable text in guest memory (assert messages, file names)
+        for (int i = 0; i < 31; i++) {
+            uint64_t p = c->x[i];
+            if (p < GUEST_LO || p + 8 > GUEST_HI) continue;
+            const unsigned char *s = (const unsigned char *)(uintptr_t)p;
+            int n = 0;
+            while (n < 96 && s[n] >= 0x20 && s[n] < 0x7f) n++;
+            if (n >= 8 && (n == 96 || s[n] == 0)) fprintf(stderr, "  x%d -> \"%.*s\"\n", i, n, (const char *)s);
+        }
         // the guest's callers, by its frame records (x29 chain), each named where the module has a symbol
         fprintf(stderr, "guest callers:");
         uint64_t fp = c->x[29];
