@@ -1,18 +1,19 @@
 # Play it on your PC
 
-**New to this? Read [SETUP.md](SETUP.md)** — the same steps written out for a first-timer, with how long each one
-takes, where the game files come from and what to do if something looks wrong.
+**New to this? Read [SETUP.md](SETUP.md)** — the whole thing written out for a first-timer, with how long each
+step takes and what to do if something looks wrong.
 
-Five steps.
+The short version:
 
 1. Unzip `kirby-rtdl-pc-setup-<version>.zip` somewhere you can write to (not under Program Files: saves and
    settings live next to the exe).
-2. Start `lasrecomp.exe` (or double-click `Play.bat`).
-3. Press **Game folder** and pick the folder that holds the game files: the one with `exefs` and `romfs` in it
-   (`dump-part-00..02.zip` from the `kirby-dump` release unpack into exactly that folder, see SETUP.md).
-4. Wait for the first-launch build. The app recompiles the game code from your files once (10 to 30 minutes; the
-   progress bar says where it is). After that it starts at once.
-5. Press **Play**.
+2. Double-click **`Play.bat`**.
+3. Press **Set it up**. The window downloads the game files (5.35 GB, from the `kirby-dump` release), unpacks them
+   into `game\`, and builds the game code — a progress bar with the minutes left for each step. Nothing else to do.
+4. Press **Play** when it says Ready.
+
+`Setup.bat` opens the same window. `lasrecomp.exe` on its own is the older route: pick your game folder (the one
+with `exefs` and `romfs` in it), wait for the build, press Play.
 
 ## Controls
 

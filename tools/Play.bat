@@ -1,5 +1,4 @@
 @echo off
-rem Kirby's Return to Dream Land Deluxe on PC - start the program.
-rem The start screen opens: pick your game folder (the one with exefs and romfs in it), then Play.
-cd /d "%~dp0"
-start "" "%~dp0lasrecomp.exe"
+rem Kirby's Return to Dream Land Deluxe on PC - the one icon to click.
+rem Opens the setup window: Play is ready when the game is set up, "Set it up" when it is not.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0KirbySetup.ps1" %*

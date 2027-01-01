@@ -8,6 +8,18 @@ Windows program, built from your own game files. It contains **no game data** �
 
 ---
 
+## The 30-second version
+
+1. Unzip the setup zip into `C:\KirbyPC` (not Program Files).
+2. Double-click **`Play.bat`**.
+3. Press **Set it up** in the window that opens. It downloads the game files and builds the game by itself,
+   with a progress bar and the minutes left under it.
+4. Press **Play** when it says Ready.
+
+That is the whole thing. Everything below explains what each step does and what to do if anything looks wrong.
+
+---
+
 ## What you need first
 
 | | |
@@ -15,8 +27,8 @@ Windows program, built from your own game files. It contains **no game data** �
 | Windows | 10 or 11, 64-bit |
 | CPU | any modern Intel / AMD with AVX2 (Ryzen 5 / i5 of the last 10 years are fine) |
 | Graphics | a Vulkan 1.3 graphics card (any AMD, NVIDIA or recent Intel GPU) |
-| Free disk space | about 15 GB (the game files + the built game code) |
-| Network | for the downloads below |
+| Free disk space | about 14 GB (the game files, their working copy and the built game code) |
+| Network | for the downloads |
 
 **Total time, fast connection (100 Mbps): about 20 minutes**, of which ~10 minutes is the download and ~10 minutes
 the one-time build. **On a slower connection (20 Mbps): about 1 hour**, mostly waiting for the download.
@@ -31,76 +43,35 @@ the one-time build. **On a slower connection (20 Mbps): about 1 hour**, mostly w
    **Not** inside `Program Files` — the program keeps saves and settings next to itself and needs a folder it can
    write to.
 
-You now have in `C:\KirbyPC`: `lasrecomp.exe`, `Play.bat`, `zig\`, `gamelib-src\`, `SETUP.md`, `README.md`.
+You now have in `C:\KirbyPC`: `lasrecomp.exe`, **`Play.bat`**, **`Setup.bat`**, `KirbySetup.ps1`, `zig\`,
+`gamelib-src\`, `SETUP.md`, `README.md`.
 
 ---
 
-## Step 2 — Get the game files (8 to 40 minutes, 5.35 GB)
+## Step 2 — Double-click `Play.bat` (the window does the rest)
 
-The program needs the game's own folder — the one holding **`exefs`** and **`romfs`**. Take it already extracted
-from the release below (easy), or build it from your own NSP with hactool (advanced, at the bottom).
+The window is the whole setup. What it does, in order, with the bar moving for each:
 
-1. Open **https://github.com/Coolsbiii/kirbys-return-to-dream-land-pc/releases/tag/kirby-dump**
-2. Download these three files (about 1.8 GB each, 5.35 GB in total):
-   - `dump-part-00.zip`
-   - `dump-part-01.zip`
-   - `dump-part-02.zip`
-3. Make a folder **`C:\KirbyPC\game`**.
-4. With **7-Zip** (free, 7-zip.org — Windows' own unzip works too, but 7-Zip unpacks all three into one folder
-   more comfortably): right-click `dump-part-00.zip` → **7-Zip → Extract Here** into `C:\KirbyPC\game`.
-   Do the same for `dump-part-01.zip` and `dump-part-02.zip` into the **same** folder — they hold different files
-   and merge into one tree. Say **Yes** when Windows asks to merge folders.
+| It shows | What it is doing | How long |
+|---|---|---|
+| "Check your PC" | free disk space, the program's own files | a second |
+| "Downloading part 1, 2, 3 of 3" | the three game-file downloads (1.8 GB each, 5.35 GB in all) — resumable, the line under the bar shows MB/s and the minutes left | 8 min at 100 Mbps, 40 at 20 Mbps |
+| "Unpacking part 1, 2, 3 of 3" | copies the game files into **`C:\KirbyPC\game`** (`exefs` + `romfs`) | 3 min on an SSD |
+| "Building the game code (once)" | translates the game's own code and compiles it with the bundled compiler | 10 min on a Ryzen 9, up to 30 on a slow laptop |
+| **Ready** | the Play button lights up | — |
 
-**Time:** the download is the long part — 100 Mbps ≈ 8 minutes, 20 Mbps ≈ 40 minutes. The unpacking copies
-5.35 GB (they are stored zips, no real decompression): about 3 minutes on an SSD, 8 on a hard drive.
+Close the window half-way and nothing is lost: press `Play.bat` again and it carries on from where it stopped —
+downloads resume, unpacking skips files that are already there, the build picks up its finished pieces.
 
-When it is done, `C:\KirbyPC\game` must look like this:
+When it says **Ready**, press **Play**.
 
-```
-C:\KirbyPC\game\
-   exefs\
-     main
-     main.npdm
-     sdk
-     subsdk0
-     rtld
-   romfs\
-     (6,084 files: a lot of folders)
-```
-
-**Check:** `exefs` and `romfs` are the **only** two folders at the top of `game`. If you see
-`game\exefs\...` AND `game\game\exefs\...`, the parts were unzipped into different places — move the files so
-there is one `exefs` and one `romfs` at `C:\KirbyPC\game`.
+The first time, Windows may ask whether PowerShell may run — say yes (it is the window itself).
 
 ---
 
-## Step 3 — Start it and point it at the folder (1 minute)
+## Step 3 — Play
 
-1. Double-click **`Play.bat`** in `C:\KirbyPC` (or `lasrecomp.exe`). A small window opens: the start screen.
-2. Press **Game folder** and choose **`C:\KirbyPC\game`**.
-3. The start screen now says the game files are ready and that the game code is not built yet.
-
----
-
-## Step 4 — The one-time build (10 to 30 minutes, once)
-
-Press **Play**. The first time, the program translates the game's own code into C and compiles it with the bundled
-compiler:
-
-- the start screen shows a **progress bar with the percentage**; that is the build;
-- **how long:** on a Ryzen 9 7900 about 10 minutes; on a 4-core laptop about 30; it happens **once**;
-- you can leave it running — the bar keeps moving. Don't close the window; if you do, the next start carries on
-  from what is already built.
-
-Afterwards the game code lives in `C:\KirbyPC\game\lasgame.dll` and every later start skips the build.
-
----
-
-## Step 5 — Play
-
-The game starts on its own after the build, or press **Play** on the start screen.
-
-**Controls (keyboard):**
+**Keyboard:**
 
 | Switch | Key |
 |---|---|
@@ -111,10 +82,32 @@ The game starts on its own after the build, or press **Play** on the start scree
 | Move | W A S D |
 | D-pad | Arrow keys |
 
+In game, **F1** opens the settings menu (bindings, picture size, sound, fullscreen).
+
 **Expected so far:** the game runs; it stops in the middle of the game's own startup code (inside the switch's
 `printf` routines) while an address in the middle of a function is called — the port is not at the title screen
-yet. The last run's story is in `lasrecomp.log` next to the exe; full detail in `docs/kirby-plan.md` on the
-repository's Code page.
+yet. `setup-log.txt` beside the exe has every setup line and `lasrecomp.log` the game's.
+
+---
+
+## Doing it by hand (if you'd rather)
+
+1. Download `dump-part-00.zip`, `dump-part-01.zip`, `dump-part-02.zip` from
+   **https://github.com/Coolsbiii/kirbys-return-to-dream-land-pc/releases/tag/kirby-dump** (5.35 GB).
+2. With 7-Zip, extract all three into the same folder `C:\KirbyPC\game`. It must end up with exactly one `exefs`
+   and one `romfs` at the top:
+
+```
+C:\KirbyPC\game\
+   exefs\
+     main      main.npdm      sdk      subsdk0      rtld
+   romfs\
+     (6,084 files)
+```
+
+3. Start `lasrecomp.exe`, press **Game folder**, pick `C:\KirbyPC\game`.
+4. Press **Play** and wait for the first-launch build (the bar shows the percentage).
+5. Press **Play** again to start the game.
 
 ---
 
@@ -123,10 +116,12 @@ repository's Code page.
 | What | Where |
 |---|---|
 | The program | `C:\KirbyPC\lasrecomp.exe` |
-| Saves | `C:\KirbyPC\save\` (a backup is made at every launch) |
-| Settings | `C:\KirbyPC\larecomp.ini` |
-| The log of the last run | `C:\KirbyPC\lasrecomp.log` (earlier runs: `lasrecomp-backup-*.log`) |
-| Controls and keys | in game: **F1** menu → Controls tab |
+| The game files | `C:\KirbyPC\game\exefs` and `C:\KirbyPC\game\romfs` |
+| Saves | `C:\KirbyPC\data\save\` (a backup is made at every launch) |
+| Settings | `C:\KirbyPC\data\larecomp.ini` |
+| Setup log | `C:\KirbyPC\setup-log.txt` |
+| The log of the last game run | `C:\KirbyPC\data\lasrecomp.log` (earlier runs: `lasrecomp-backup-*.log`) |
+| What setup remembered | `%LOCALAPPDATA%\KirbyPC\setup.ini` |
 
 ---
 
@@ -134,11 +129,12 @@ repository's Code page.
 
 | What you see | What it means | What to do |
 |---|---|---|
-| "No Kirby's Return to Dream Land Deluxe game files here" | the folder you picked isn't the one with `exefs` + `romfs` | pick `C:\KirbyPC\game`, the folder that *contains* `exefs` and `romfs` |
-| "This copy is another version of the game (build ID …)" | another dump (another region or update) | use the `kirby-dump` files above |
-| The build bar doesn't move for a long time | the compiler is on a very large file | leave it; a slow laptop takes up to 30 minutes |
+| "Only … GB free" | Windows is short of disk space | free about 14 GB, press Set it up again |
+| The download stops part-way | the connection dropped | leave it, or close and press `Play.bat` again — it resumes where it stopped |
+| "This copy is another version of the game (build ID …)" | a different dump (another region or an update) | use the game files the window downloads |
+| The build bar doesn't move for a long time | the compiler is on one very large file | leave it; a slow laptop takes up to 30 minutes |
 | It stops with "no function at …" | the port stopped on a call it doesn't know yet | that is the current state of the port, see above |
-| Sound, video, picture size | — | **F1** menu on the start screen and in game |
+| Anything else | — | send `setup-log.txt` and `data\lasrecomp.log` |
 
 ---
 
@@ -147,11 +143,8 @@ repository's Code page.
 | Step | What | Time |
 |---|---|---|
 | 1 | download + unzip the program (81 MB) | 1 minute |
-| 2 | download the 3 game-file parts (5.35 GB) | 8 min at 100 Mbps, 40 min at 20 Mbps |
-| 2b | unpack them into `C:\KirbyPC\game` | 3 to 8 minutes |
-| 3 | run `Play.bat`, pick the folder | 1 minute |
-| 4 | first-launch build of the game code | 10 to 30 minutes, once |
-| 5 | Play | — |
+| 2 | `Play.bat` → **Set it up**: downloads (5.35 GB), unpacks, builds | 20 to 50 minutes, once |
+| 3 | **Play** | — |
 
 ---
 
@@ -164,7 +157,7 @@ The same files the release carries, made from your own copy of the game. Linux o
 3. `scripts/ci/fetch_kirby_dump.sh <out folder>` in this repository does the whole job: it downloads the archive,
    unpacks the 7z, runs `hactool -t pfs0` for the container, reads the ticket's title key, runs `hactool -t nca`
    for the ExeFS and RomFS, and writes `out/exefs` + `out/romfs`.
-4. Point the program's **Game folder** at `out`.
+4. Point the program at `out` (`lasrecomp.exe --game-files out --data-dir C:\KirbyPC\data`).
 
 Everything that process learned about this game — module sizes, build IDs, function counts — is in
 [`docs/kirby-plan.md`](docs/kirby-plan.md), and the pin numbers are in `tools/data/kirby-pins.json`.
