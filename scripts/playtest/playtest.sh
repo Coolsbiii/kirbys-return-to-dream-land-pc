@@ -38,11 +38,12 @@ run_game() {
 
 run_game > "$OUT/run.log" 2>&1 &
 pid=$!
-# a FATAL (or a crash line) ends it: no need to sit out the timeout
+# a FATAL (or a crash line) ends it: 20 s for the app's own crash dump to finish, then the timeout goes
 for i in $(seq 1 "$SECS"); do
   kill -0 "$pid" 2>/dev/null || break
   if [ -f "$LOG" ] && grep -qaE 'FATAL|\*\*\* ' "$LOG"; then
-    sleep 3; kill "$pid" 2>/dev/null; break
+    for j in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break 2; sleep 1; done
+    kill "$pid" 2>/dev/null; break
   fi
   sleep 1
 done
